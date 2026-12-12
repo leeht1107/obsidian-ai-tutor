@@ -2142,12 +2142,14 @@
 /* Quick actions: 힌트 / 모르겠어요 (PRD §9.1) */
 .ocop-socratic-banner-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 0 12px 10px 12px;
 }
 
 .ocop-socratic-banner-action-btn {
-  font-size: 11px;
+  font-size: var(--font-ui-small);
+  min-height: 32px;
   /* The emoji sets the line box height; without room for it the glyph pushed
      past the pill's rounded top and bottom. */
   display: inline-flex;
@@ -2544,14 +2546,16 @@
 /* Quick actions: 힌트 / 모르겠어요 (PRD §8.2) */
 .ocop-quiz-quick-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 10px;
   padding-left: 16px;
 }
 
 .ocop-quiz-quick-action-btn {
-  font-family: var(--font-monospace);
-  font-size: 11px;
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-small);
+  min-height: 32px;
   padding: 3px 10px;
   border-radius: 4px;
   border: 1px solid var(--background-modifier-border);
@@ -5370,6 +5374,49 @@ code .ocop-file-link:hover {
 
 .ocop-review-choice {
   margin: 12px 0 0;
+  border: 1px solid var(--background-modifier-border);
+}
+
+.ocop-review-choice strong,
+.ocop-review-topic {
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+}
+
+.ocop-review-choice button.ocop-review-decision {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+  width: 100%;
+  height: auto;
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+  white-space: normal;
+  word-break: keep-all;
+}
+
+.ocop-review-outcome {
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+  color: var(--text-muted);
+  margin-inline-start: auto;
+}
+
+.ocop-study-review button.ocop-review-remove {
+  font-size: var(--font-ui-smaller);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+
+.ocop-study-review button.ocop-review-remove:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
 }
 
 .ocop-review-row {

@@ -160,7 +160,8 @@ export class SocraticBanner {
       const stuckBtn = document.createElement('button');
       stuckBtn.type = 'button';
       stuckBtn.className = 'ocop-socratic-banner-action-btn';
-      stuckBtn.textContent = '😵 모르겠어요';
+      stuckBtn.textContent = '🙋 모르겠어요';
+      stuckBtn.setAttribute('aria-label', '모르겠어요. 지금 도움받기');
       stuckBtn.addEventListener('click', () => onStuck());
       rowEl.appendChild(stuckBtn);
     }

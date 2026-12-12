@@ -221,7 +221,7 @@ describe('stored quiz messages recovered on replay', () => {
     expect(all.some((el) => el.hasClass('ocop-quiz-quick-action-btn ocop-quiz-hint-btn'))).toBe(true);
     expect(all.some((el) => el.hasClass('ocop-quiz-quick-action-btn ocop-quiz-stuck-btn'))).toBe(true);
     expect(all.some((el) => el.textContent === '💡 힌트')).toBe(true);
-    expect(all.some((el) => el.textContent === '😵 모르겠어요')).toBe(true);
+    expect(all.some((el) => el.textContent === '🙋 모르겠어요')).toBe(true);
   });
 });
 
@@ -263,7 +263,7 @@ describe('learning record actions', () => {
     const find = (label: string) => flatten(root).find(el => el.textContent === label);
     const msg: ChatMessage = { id: 'm1', role: 'assistant', content: 'x', timestamp: 1, learningSnapshot: snapshot };
     renderLearningRecordActions(root, msg, card);
-    expect(find('아직 헷갈려요')).toBeUndefined();
+    expect(find('🤔 아직 헷갈려요')).toBeUndefined();
     const item = { topic: '정밀도', sourcePath: '통계/분류.md' };
     const lesson = { ...snapshot, sourcePaths: ['다른 수업.md', item.sourcePath] };
     renderLearningRecordActions(root, { ...msg, learningSnapshot: lesson }, card);
@@ -272,17 +272,20 @@ describe('learning record actions', () => {
     source.focus = jest.fn();
     source.value = '';
     input.value = item.topic;
-    await find('아직 헷갈려요').onclick();
+    expect(find('🤔 아직 헷갈려요').children[0].textContent).toBe('내일 다시 보기');
+    await find('🤔 아직 헷갈려요').onclick();
     expect(storage.updateStudyReview).not.toHaveBeenCalled();
     expect(source.focus).toHaveBeenCalled();
     source.value = item.sourcePath;
-    await find('아직 헷갈려요').onclick();
+    await find('🤔 아직 헷갈려요').onclick();
     expect(storage.updateStudyReview).toHaveBeenCalledWith(item, 'tomorrow');
     renderLearningRecordActions(root, { ...msg, learningSnapshot: {
       ...lesson, minuteReview: true, focusText: item.topic, sourcePaths: [item.sourcePath],
     } }, card);
     expect(storage.updateStudyReview).toHaveBeenCalledTimes(1);
-    await find('이해했어요').onclick();
+    expect(find('😊 이해했어요').children[0].textContent).toBe('복습 마치기');
+    expect(find('🤔 아직 헷갈려요').children[0].textContent).toBe('내일 다시 보기');
+    await find('😊 이해했어요').onclick();
     expect(storage.updateStudyReview).toHaveBeenLastCalledWith(item, 'resolve');
   });
 

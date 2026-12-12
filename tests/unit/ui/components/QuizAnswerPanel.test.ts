@@ -242,7 +242,7 @@ describe('QuizAnswerPanel', () => {
     const stuckBtn = container
       .querySelectorAll('.ocop-quiz-quick-action-btn')
       .find((el) => el.textContent.includes('모르겠어요'));
-    expect(stuckBtn).toBeDefined();
+    expect(stuckBtn?.textContent).toBe('🙋 모르겠어요');
 
     stuckBtn!.dispatchEvent({ type: 'click' });
 

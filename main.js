@@ -12837,7 +12837,8 @@ var QuizAnswerPanel = class {
     const stuckBtn = document.createElement("button");
     stuckBtn.type = "button";
     stuckBtn.className = "ocop-quiz-quick-action-btn";
-    stuckBtn.textContent = "\u{1F635} \uBAA8\uB974\uACA0\uC5B4\uC694";
+    stuckBtn.textContent = "\u{1F64B} \uBAA8\uB974\uACA0\uC5B4\uC694";
+    stuckBtn.setAttribute("aria-label", "\uBAA8\uB974\uACA0\uC5B4\uC694. \uC815\uB2F5\uACFC \uD575\uC2EC \uAC1C\uB150 \uD655\uC778\uD558\uAE30");
     stuckBtn.addEventListener("keydown", stopActivationBubble);
     stuckBtn.addEventListener("click", () => this.submitAnswer(QUIZ_STUCK_ANSWER));
     rowEl.appendChild(stuckBtn);
@@ -13459,7 +13460,8 @@ var SocraticBanner = class {
       const stuckBtn = document.createElement("button");
       stuckBtn.type = "button";
       stuckBtn.className = "ocop-socratic-banner-action-btn";
-      stuckBtn.textContent = "\u{1F635} \uBAA8\uB974\uACA0\uC5B4\uC694";
+      stuckBtn.textContent = "\u{1F64B} \uBAA8\uB974\uACA0\uC5B4\uC694";
+      stuckBtn.setAttribute("aria-label", "\uBAA8\uB974\uACA0\uC5B4\uC694. \uC9C0\uAE08 \uB3C4\uC6C0\uBC1B\uAE30");
       stuckBtn.addEventListener("click", () => onStuck());
       rowEl.appendChild(stuckBtn);
     }
@@ -19718,7 +19720,8 @@ var MessageRenderer = class {
     hintBtn.type = "button";
     const stuckBtn = rowEl.createEl("button", {
       cls: "ocop-quiz-quick-action-btn ocop-quiz-stuck-btn",
-      text: "\u{1F635} \uBAA8\uB974\uACA0\uC5B4\uC694"
+      text: "\u{1F64B} \uBAA8\uB974\uACA0\uC5B4\uC694",
+      attr: { "aria-label": "\uBAA8\uB974\uACA0\uC5B4\uC694. \uC815\uB2F5\uACFC \uD575\uC2EC \uAC1C\uB150 \uD655\uC778\uD558\uAE30" }
     });
     stuckBtn.type = "button";
   }
@@ -22399,7 +22402,7 @@ var StudyReviewCard = class {
       }
     };
     row.createEl("button", { text: "\uB098\uC911\uC5D0" }).onclick = () => setDisplay("collapsed");
-    row.createEl("button", { text: "\uBAA9\uB85D\uC5D0\uC11C \uBE7C\uAE30" }).onclick = () => void this.change(current, "resolve");
+    row.createEl("button", { cls: "ocop-review-remove", text: "\uBAA9\uB85D\uC5D0\uC11C \uBE7C\uAE30" }).onclick = () => void this.change(current, "resolve");
   }
   async change(item, action) {
     try {
@@ -22417,7 +22420,8 @@ var StudyReviewCard = class {
     if (!paths.length) return;
     const row = parent.createDiv({ cls: "ocop-review-choice" });
     const reviewing = snapshot.minuteReview && Boolean(snapshot.focusText);
-    row.createEl("strong", { text: reviewing ? `${snapshot.focusText} \xB7 \uC774\uC81C \uC5B4\uB5A4\uAC00\uC694?` : "\uB0B4\uC77C \uB2E4\uC2DC \uBCFC \uAC1C\uB150" });
+    if (reviewing) row.createSpan({ cls: "ocop-learning-record-hint", text: snapshot.focusText });
+    row.createEl("strong", { text: reviewing ? "\uC774\uC81C \uC5B4\uB5A4\uAC00\uC694?" : "\uB0B4\uC77C \uB2E4\uC2DC \uBCFC \uAC1C\uB150" });
     const source = paths.length > 1 ? row.createEl("select", { attr: { "aria-label": "\uC774 \uAC1C\uB150\uC744 \uBC30\uC6B4 \uB178\uD2B8" } }) : null;
     if (source) {
       source.createEl("option", { text: "\uC774 \uAC1C\uB150\uC744 \uBC30\uC6B4 \uB178\uD2B8 \uC120\uD0DD", value: "" });
@@ -22433,7 +22437,14 @@ var StudyReviewCard = class {
     }
     const actions = row.createDiv({ cls: "ocop-review-row" });
     const choose = (label, action) => {
-      const button = actions.createEl("button", { text: label });
+      const next = action === "tomorrow" ? "\uB0B4\uC77C \uB2E4\uC2DC \uBCF4\uAE30" : "\uBCF5\uC2B5 \uB9C8\uCE58\uAE30";
+      const button = actions.createEl("button", {
+        cls: "ocop-review-decision",
+        text: label,
+        attr: { "aria-label": `${label} \xB7 ${next}` }
+      });
+      button.type = "button";
+      button.createSpan({ cls: "ocop-review-outcome", text: next });
       button.onclick = async () => {
         var _a, _b, _c, _d;
         const topic = ((_b = (_a = input == null ? void 0 : input.value) != null ? _a : snapshot.focusText) != null ? _b : "").trim();
@@ -22459,8 +22470,8 @@ var StudyReviewCard = class {
         });
       };
     };
-    if (reviewing) choose("\uC774\uD574\uD588\uC5B4\uC694", "resolve");
-    choose("\uC544\uC9C1 \uD5F7\uAC08\uB824\uC694", "tomorrow");
+    if (reviewing) choose("\u{1F60A} \uC774\uD574\uD588\uC5B4\uC694", "resolve");
+    choose("\u{1F914} \uC544\uC9C1 \uD5F7\uAC08\uB824\uC694", "tomorrow");
   }
 };
 

@@ -96,12 +96,14 @@
 /* Quick actions: 힌트 / 모르겠어요 (PRD §9.1) */
 .ocop-socratic-banner-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 0 12px 10px 12px;
 }
 
 .ocop-socratic-banner-action-btn {
-  font-size: 11px;
+  font-size: var(--font-ui-small);
+  min-height: 32px;
   /* The emoji sets the line box height; without room for it the glyph pushed
      past the pill's rounded top and bottom. */
   display: inline-flex;

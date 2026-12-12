@@ -483,6 +483,49 @@
 
 .ocop-review-choice {
   margin: 12px 0 0;
+  border: 1px solid var(--background-modifier-border);
+}
+
+.ocop-review-choice strong,
+.ocop-review-topic {
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+}
+
+.ocop-review-choice button.ocop-review-decision {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+  width: 100%;
+  height: auto;
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+  white-space: normal;
+  word-break: keep-all;
+}
+
+.ocop-review-outcome {
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+  color: var(--text-muted);
+  margin-inline-start: auto;
+}
+
+.ocop-study-review button.ocop-review-remove {
+  font-size: var(--font-ui-smaller);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+
+.ocop-study-review button.ocop-review-remove:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
 }
 
 .ocop-review-row {

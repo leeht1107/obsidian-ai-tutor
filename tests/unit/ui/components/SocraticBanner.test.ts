@@ -166,7 +166,7 @@ describe('SocraticBanner', () => {
       const buttons = container.querySelectorAll('.ocop-socratic-banner-action-btn');
       expect(buttons).toHaveLength(2);
       expect(buttons[0].textContent).toContain('힌트');
-      expect(buttons[1].textContent).toContain('모르겠어요');
+      expect(buttons[1].textContent).toBe('🙋 모르겠어요');
 
       buttons[0].click();
       expect(onHint).toHaveBeenCalledTimes(1);

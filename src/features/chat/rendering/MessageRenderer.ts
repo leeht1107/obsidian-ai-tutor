@@ -346,7 +346,8 @@ export class MessageRenderer {
     hintBtn.type = 'button';
     const stuckBtn = rowEl.createEl('button', {
       cls: 'ocop-quiz-quick-action-btn ocop-quiz-stuck-btn',
-      text: '😵 모르겠어요',
+      text: '🙋 모르겠어요',
+      attr: { 'aria-label': '모르겠어요. 정답과 핵심 개념 확인하기' },
     });
     stuckBtn.type = 'button';
   }

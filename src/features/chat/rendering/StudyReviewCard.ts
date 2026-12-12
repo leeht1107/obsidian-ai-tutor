@@ -78,7 +78,7 @@ export class StudyReviewCard {
       }
     };
     row.createEl('button', { text: '나중에' }).onclick = () => setDisplay('collapsed');
-    row.createEl('button', { text: '목록에서 빼기' }).onclick = () => void this.change(current, 'resolve');
+    row.createEl('button', { cls: 'ocop-review-remove', text: '목록에서 빼기' }).onclick = () => void this.change(current, 'resolve');
   }
 
   private async change(item: ReviewTopic, action: 'tomorrow' | 'resolve'): Promise<boolean> {
@@ -98,7 +98,8 @@ export class StudyReviewCard {
     if (!paths.length) return;
     const row = parent.createDiv({ cls: 'ocop-review-choice' });
     const reviewing = snapshot.minuteReview && Boolean(snapshot.focusText);
-    row.createEl('strong', { text: reviewing ? `${snapshot.focusText} · 이제 어떤가요?` : '내일 다시 볼 개념' });
+    if (reviewing) row.createSpan({ cls: 'ocop-learning-record-hint', text: snapshot.focusText });
+    row.createEl('strong', { text: reviewing ? '이제 어떤가요?' : '내일 다시 볼 개념' });
     const source = paths.length > 1 ? row.createEl('select', { attr: { 'aria-label': '이 개념을 배운 노트' } }) : null;
     if (source) {
       source.createEl('option', { text: '이 개념을 배운 노트 선택', value: '' });
@@ -113,7 +114,12 @@ export class StudyReviewCard {
     }
     const actions = row.createDiv({ cls: 'ocop-review-row' });
     const choose = (label: string, action: 'tomorrow' | 'resolve') => {
-      const button = actions.createEl('button', { text: label });
+      const next = action === 'tomorrow' ? '내일 다시 보기' : '복습 마치기';
+      const button = actions.createEl('button', {
+        cls: 'ocop-review-decision', text: label, attr: { 'aria-label': `${label} · ${next}` },
+      });
+      button.type = 'button';
+      button.createSpan({ cls: 'ocop-review-outcome', text: next });
       button.onclick = async () => {
         const topic = (input?.value ?? snapshot.focusText ?? '').trim();
         const sourcePath = source?.value ?? paths[0];
@@ -134,7 +140,7 @@ export class StudyReviewCard {
         });
       };
     };
-    if (reviewing) choose('이해했어요', 'resolve');
-    choose('아직 헷갈려요', 'tomorrow');
+    if (reviewing) choose('😊 이해했어요', 'resolve');
+    choose('🤔 아직 헷갈려요', 'tomorrow');
   }
 }

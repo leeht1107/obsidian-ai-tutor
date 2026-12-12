@@ -155,7 +155,8 @@ export class QuizAnswerPanel {
     const stuckBtn = document.createElement('button');
     stuckBtn.type = 'button';
     stuckBtn.className = 'ocop-quiz-quick-action-btn';
-    stuckBtn.textContent = '😵 모르겠어요';
+    stuckBtn.textContent = '🙋 모르겠어요';
+    stuckBtn.setAttribute('aria-label', '모르겠어요. 정답과 핵심 개념 확인하기');
     stuckBtn.addEventListener('keydown', stopActivationBubble);
     stuckBtn.addEventListener('click', () => this.submitAnswer(QUIZ_STUCK_ANSWER));
     rowEl.appendChild(stuckBtn);
