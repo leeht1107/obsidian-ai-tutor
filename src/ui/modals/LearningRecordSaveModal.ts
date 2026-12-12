@@ -14,6 +14,8 @@ export interface LearningRecordSaveModalInput {
   markdown: string;
   /** Why a plain save is not enough (conflict, missing target, ...); empty for a first save. */
   banner?: string;
+  /** The normalized destination that just failed. Renaming must change the actual path. */
+  blockedPath?: string;
   /** Shown on the confirm button; defaults to a plain save. */
   confirmLabel?: string;
 }
@@ -50,7 +52,7 @@ export class LearningRecordSaveModal extends Modal {
     contentEl.empty();
 
     contentEl.createEl('p', {
-      text: '아래 내용과 위치로 이 보관함에 새 노트를 만듭니다. [저장]을 누르기 전에는 아무것도 만들어지지 않으며, AI에는 아무것도 보내지 않습니다.',
+      text: '파일 이름과 내용을 확인한 뒤 저장하세요. 이 보관함에 새 노트를 만들고, AI에는 보내지 않습니다.',
     });
     if (this.input.banner) {
       contentEl.createDiv({ cls: 'ocop-learning-record-banner', text: this.input.banner });
@@ -78,7 +80,8 @@ export class LearningRecordSaveModal extends Modal {
     buttons.createEl('button', { text: '저장 안 함', cls: 'ocop-cancel-btn' }).addEventListener('click', () => this.finish(null));
     this.confirmEl = buttons.createEl('button', { text: this.input.confirmLabel ?? '저장', cls: 'ocop-save-btn mod-cta' });
     this.confirmEl.addEventListener('click', () => {
-      if (!this.target() || recordProblem(this.markdown)) return;
+      const target = this.target();
+      if (!target || target === this.input.blockedPath || recordProblem(this.markdown)) return;
       this.finish({ fileName: this.fileName, markdown: this.markdown });
     });
     this.refresh();
@@ -92,8 +95,9 @@ export class LearningRecordSaveModal extends Modal {
     const target = this.target();
     this.pathEl?.setText(target ? `저장 위치: ${target}` : '파일 이름이 올바르지 않습니다 (폴더 구분자 없이 입력하세요).');
     const problem = recordProblem(this.markdown);
+    if (this.problemEl) this.problemEl.hidden = !problem;
     this.problemEl?.setText(problem ? `학습 기록으로 다시 찾을 수 없는 내용입니다: ${problem}. 고치거나 [저장 안 함]을 누르세요.` : '');
-    if (this.confirmEl) this.confirmEl.disabled = !target || problem !== null;
+    if (this.confirmEl) this.confirmEl.disabled = !target || target === this.input.blockedPath || problem !== null;
   }
 
   onClose(): void {

@@ -2,7 +2,7 @@ import { Notice } from 'obsidian';
 
 import { buildRecordDraft, type SaveOutcome } from '../../../core/learning/records';
 import type ObsidianCopilotPlugin from '../../../main';
-import { LearningRecordSaveModal } from '../../../ui/modals/LearningRecordSaveModal';
+import { type LearningRecordSaveChoice, LearningRecordSaveModal } from '../../../ui/modals/LearningRecordSaveModal';
 
 const BANNERS = {
   conflict: '이미 같은 위치에 다른 내용의 파일이 있습니다. 기존 파일은 그대로 두었습니다. 다른 파일 이름으로 새로 저장하거나 취소하세요.',
@@ -47,27 +47,39 @@ export class LearningRecordController {
     }
 
     const folder = plugin.settings.learningRecordsFolder;
-    const draft = buildRecordDraft({ snapshot, conversation, folder });
-    const choice = await new LearningRecordSaveModal(plugin.app, {
-      folder,
-      fileName: draft.fileName,
-      markdown: draft.markdown,
-      banner,
-      confirmLabel: freshChoice ? '새로 저장' : '저장',
-    }).openAndWait();
-    if (!choice) return null;
+    let preview: LearningRecordSaveChoice = buildRecordDraft({ snapshot, conversation, folder });
+    let blockedPath: string | undefined;
+    for (let previewRevision = 1; ; previewRevision++) {
+      const choice = await new LearningRecordSaveModal(plugin.app, {
+        folder,
+        fileName: preview.fileName,
+        markdown: preview.markdown,
+        banner,
+        blockedPath,
+        confirmLabel: freshChoice ? '새로 저장' : '저장',
+      }).openAndWait();
+      if (!choice) return null;
 
-    const outcome = await service.save({
-      conversationId,
-      completionMessageId: messageId,
-      folder,
-      fileName: choice.fileName.trim(),
-      markdown: choice.markdown,
-      previewRevision: 1,
-      freshChoice,
-    });
-    this.report(outcome);
-    return outcome;
+      const outcome = await service.save({
+        conversationId,
+        completionMessageId: messageId,
+        folder,
+        fileName: choice.fileName.trim(),
+        markdown: choice.markdown,
+        previewRevision,
+        freshChoice,
+      });
+      if (outcome.kind !== 'conflict') {
+        this.report(outcome);
+        return outcome;
+      }
+
+      // Keep the student's exact edits within this interaction. Only a new confirmation can write.
+      preview = choice;
+      blockedPath = outcome.path;
+      banner = '이 위치에는 저장할 수 없습니다. 작성한 내용은 이 창에 남아 있습니다. 다른 파일 이름을 입력하세요.';
+      freshChoice = true;
+    }
   }
 
   private async reveal(path: string): Promise<void> {

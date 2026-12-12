@@ -661,6 +661,96 @@ describe('local favorites in Quiz setup', () => {
     expect(JSON.stringify(note)).toBe(original);
   });
 
+  it('lets a student explain the denominator from memory and check it against the saved feedback', async () => {
+    const { items, inputs, check, button, root, save, toggle, result } = await setup();
+    const note = items[2];
+    note.question = '#### 재현율은?\n\n이탈자 20명 중 11명이 연락할 57명에 들어갔다.';
+    note.answer = '11 ÷ 57 = 19.3%';
+    note.feedback = '### 정답 확인\n- 정오: 오답\n- 해설: 실제로 떠난 20명 중 11명을 찾아 **55%**다.';
+    check(inputs('checkbox')[2]);
+    button('1문제 다시 풀기').fire('click');
+    await flush();
+    const write = (text: string) => {
+      const input = root.all().find(el => el.tag === 'textarea')!;
+      input.value = text;
+      input.fire('input');
+    };
+    write('55%');
+    button('비교').fire('click');
+    expect(root.fullText).toContain('이번 답안은 채점하지 않아요');
+    expect(root.fullText).toContain('이전 답안과 피드백');
+    expect(button('완료')).toBeDefined();
+    button('해설 가리고 설명하기').fire('click');
+    expect(root.fullText).toContain('재현율은?');
+    expect(root.fullText).toContain('이유');
+    expect(root.fullText).not.toMatch(/55%|19\.3%|떠난|오답|정답 확인/);
+    expect(root.all().find(el => el.tag === 'textarea')!.value).toBe('');
+    write('  ');
+    expect(button('내 설명과 비교').disabled).toBe(true);
+    const reason = '11 ÷ 20이에요. 떠난 사람 중 몇 명을 찾았는지 묻기 때문이에요.';
+    write(reason);
+    expect(root.fullText).not.toContain('19.3%');
+    button('내 설명과 비교').fire('click');
+    expect(root.fullText).toContain(reason);
+    expect(root.fullText).toContain('실제로 떠난');
+    expect(root.fullText).toContain('이번 답안 55%');
+    button('해설 가리고 설명하기').fire('click');
+    expect(root.fullText).not.toContain(reason);
+    button('해설 다시 보기').fire('click');
+    expect(root.fullText).toContain(reason);
+    button('완료').fire('click');
+    await expect(result).resolves.toBeNull();
+    expect(save).not.toHaveBeenCalled();
+    expect(toggle).not.toHaveBeenCalled();
+  });
+
+  it('keeps the options but hides prior selections and feedback while explaining, then resumes the queue', async () => {
+    const { root, inputs, check, button, items } = await setup();
+    items[0].meta.options[0].text = '이탈자를 아무도 찾지 못했다';
+    check(inputs('checkbox')[0]);
+    check(inputs('checkbox')[1]);
+    button('2문제 다시 풀기').fire('click');
+    await flush();
+    check(inputs('radio')[0]);
+    button('비교').fire('click');
+    button('해설 가리고 설명하기').fire('click');
+    expect(root.fullText).toContain('이탈자를 아무도 찾지 못했다');
+    expect(inputs('radio').some(el => el.checked)).toBe(false);
+    expect(root.fullText).not.toMatch(/과거 답변|피드백|이번 답안/);
+    button('해설 다시 보기').fire('click');
+    expect(root.fullText).toContain('이번 답안 A');
+    button('다음 문제').fire('click');
+    expect(root.fullText).toContain('2 / 2');
+    expect(root.fullText).not.toMatch(/이탈자|피드백|과거 답변/);
+  });
+
+  it.each([[0, 'radio'], [1, 'checkbox']] as const)('lets a stuck student respond without guessing on item %i', async (index, kind) => {
+    const { root, inputs, check, button, save, toggle } = await setup();
+    check(inputs('checkbox')[index]);
+    button('1문제 다시 풀기').fire('click');
+    await flush();
+    const unsure = button('모르겠어요');
+    expect(unsure).toBeDefined();
+    check(inputs(kind)[0]);
+    unsure.fire('click');
+    expect(inputs(kind).every(el => !el.checked)).toBe(true);
+    expect(unsure.attrs['aria-pressed']).toBe('true');
+    expect(root.fullText).not.toMatch(/과거 답변|피드백/);
+    unsure.fire('click');
+    expect(button('비교').disabled).toBe(true);
+    unsure.fire('click');
+    check(inputs(kind)[1]);
+    expect(unsure.attrs['aria-pressed']).toBe('false');
+    unsure.fire('click');
+    button('비교').fire('click');
+    expect(root.fullText).toContain('이번 답안 모르겠어요');
+    expect(root.fullText).toContain('과거 답변');
+    button('해설 가리고 설명하기').fire('click');
+    expect(root.fullText).not.toMatch(/모르겠어요|피드백|과거 답변/);
+    expect(save).not.toHaveBeenCalled();
+    expect(toggle).not.toHaveBeenCalled();
+  });
+
   it('keeps code literal inside fences and inline choices while formatting the surrounding text', async () => {
     const { root, button, inputs, check, items } = await setup();
     const code = '# 실제 이탈자\nif count:\n    print("**recall**")';

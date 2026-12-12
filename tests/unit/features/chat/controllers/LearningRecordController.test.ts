@@ -6,18 +6,20 @@ import { Notice } from 'obsidian';
 
 import { LearningRecordSaveService, sha256 } from '@/core/learning/records';
 import { LearningRecordController } from '@/features/chat/controllers/LearningRecordController';
+import type { LearningRecordSaveChoice } from '@/ui/modals/LearningRecordSaveModal';
 
 import { MemoryFs, MemoryHost, quizConversation, quizSnapshot } from '../../../core/learning/records/helpers';
 
 const modalInputs: any[] = [];
-let modalAnswer: { fileName: string; markdown: string } | null = null;
+let modalAnswer: LearningRecordSaveChoice | null = null;
+const modalChoices: (LearningRecordSaveChoice | null)[] = [];
 jest.mock('@/ui/modals/LearningRecordSaveModal', () => ({
   LearningRecordSaveModal: class {
     constructor(_app: unknown, private readonly input: unknown) {
       modalInputs.push(input);
     }
     openAndWait() {
-      return Promise.resolve(modalAnswer);
+      return Promise.resolve(modalChoices.length ? modalChoices.shift() : modalAnswer);
     }
   },
 }));
@@ -43,6 +45,7 @@ function setup(snapshot = quizSnapshot()) {
 
 beforeEach(() => {
   modalInputs.length = 0;
+  modalChoices.length = 0;
   modalAnswer = null;
   (Notice as any).messages = [];
 });
@@ -67,6 +70,43 @@ describe('LearningRecordController', () => {
     const outcome = await controller.openSave('conv-1', 'a3');
     expect(outcome).toMatchObject({ kind: 'saved', path: `${FOLDER}/내 퀴즈 기록.md` });
     expect(fs.files.get(`${FOLDER}/내 퀴즈 기록.md`)).toBe(draftFirst.markdown);
+  });
+
+  it('keeps each edit through repeated collisions until a new name is confirmed', async () => {
+    const { controller, fs } = setup();
+    fs.files.set(`${FOLDER}/퀴즈.md`, 'first');
+    fs.files.set(`${FOLDER}/복습.md`, 'second');
+    const edited = BODY_ONE + '분모는 실제 이탈자 20명입니다.\n';
+    const final = edited + '11 ÷ 20 = 55%\n';
+    modalChoices.push(
+      { fileName: '퀴즈', markdown: edited },
+      { fileName: '복습', markdown: final },
+      { fileName: '재현율 복습', markdown: final },
+    );
+
+    const result = await controller.openSave('conv-1', 'a3');
+
+    expect(modalInputs[1]).toMatchObject({
+      fileName: '퀴즈', markdown: edited, blockedPath: `${FOLDER}/퀴즈.md`, confirmLabel: '새로 저장',
+    });
+    expect(modalInputs[1].banner).toContain('다른 파일 이름');
+    expect(modalInputs[2]).toMatchObject({ fileName: '복습', markdown: final, blockedPath: `${FOLDER}/복습.md` });
+    expect(result).toMatchObject({ kind: 'saved', path: `${FOLDER}/재현율 복습.md` });
+    expect(fs.createCalls).toBe(1);
+    expect(fs.files.get(`${FOLDER}/퀴즈.md`)).toBe('first');
+    expect(fs.files.get(`${FOLDER}/복습.md`)).toBe('second');
+    expect(fs.files.get(`${FOLDER}/재현율 복습.md`)).toBe(final);
+  });
+
+  it('leaves both storage and the snapshot untouched when cancelling a conflict', async () => {
+    const { controller, fs, host } = setup();
+    fs.files.set(`${FOLDER}/x.md`, 'original');
+    modalChoices.push({ fileName: 'x', markdown: BODY_ONE }, null);
+    expect(await controller.openSave('conv-1', 'a3')).toBeNull();
+    expect(modalInputs).toHaveLength(2);
+    expect(fs.createCalls).toBe(0);
+    expect(host.commits).toBe(0);
+    expect(fs.files.get(`${FOLDER}/x.md`)).toBe('original');
   });
 
   it('opens an already-saved note instead of showing a new preview or rewriting it', async () => {

@@ -15605,7 +15605,6 @@ var QuestionBankPanel = class {
       response = text;
       compare.disabled = !text.trim();
     };
-    let choices;
     if (item.meta.freeText) {
       const input = answer.createEl("textarea", {
         attr: { rows: "4", "aria-label": "\uC774\uBC88 \uB2F5\uC548", placeholder: "\uB2F5\uC744 \uC785\uB825\uD558\uC138\uC694", spellcheck: "false", autocomplete: "off" }
@@ -15613,35 +15612,88 @@ var QuestionBankPanel = class {
       input.addEventListener("input", () => update(input.value));
     } else {
       const fieldset = answer.createEl("fieldset");
-      choices = fieldset;
       fieldset.createEl("legend", { text: item.meta.multiSelect ? "\uD574\uB2F9\uD558\uB294 \uB2F5\uC744 \uBAA8\uB450 \uACE0\uB974\uC138\uC694." : "\uB2F5\uC744 \uD558\uB098 \uACE0\uB974\uC138\uC694." });
+      const unsure = answer.createEl("button", { text: "\uBAA8\uB974\uACA0\uC5B4\uC694", attr: { "aria-pressed": "false" } });
       const options = item.meta.options.map((option) => {
         const label = fieldset.createEl("label");
         const input = label.createEl("input", {
           attr: { type: item.meta.multiSelect ? "checkbox" : "radio", name: "ocop-bank-option", value: option.label }
         });
         renderQuizInline(label.createSpan({ text: `${option.label}. ` }), option.text);
-        input.addEventListener("change", () => update(options.filter((el) => el.checked).map((el) => el.value).join(", ")));
+        input.addEventListener("change", () => {
+          unsure.setAttribute("aria-pressed", "false");
+          update(options.filter((el) => el.checked).map((el) => el.value).join(", "));
+        });
         return input;
+      });
+      unsure.addEventListener("click", () => {
+        const selected = response !== "\uBAA8\uB974\uACA0\uC5B4\uC694";
+        for (const option of options) option.checked = false;
+        unsure.setAttribute("aria-pressed", String(selected));
+        update(selected ? "\uBAA8\uB974\uACA0\uC5B4\uC694" : "");
       });
     }
     compare.addEventListener("click", () => {
       if (!response.trim()) return;
-      compare.remove();
-      if (choices) choices.disabled = true;
-      else answer.empty();
-      for (const [title, text] of [["\uC774\uBC88 \uB2F5\uC548", response], ["\uC774\uC804 \uB2F5\uC548", item.answer]]) {
-        answer.createEl("strong", { text: title });
-        answer.createDiv({ cls: "ocop-bank-text", text });
+      answer.empty();
+      for (const option of item.meta.options) {
+        renderQuizInline(answer.createDiv({ text: `${option.label}. ` }), option.text);
       }
-      answer.createEl("strong", { text: "\uC774\uC804 \uD53C\uB4DC\uBC31" });
-      renderQuizMarkdown(answer, item.feedback);
-      const last = index + 1 === queue.length;
-      buttons.createEl("button", { cls: "mod-cta", text: last ? "\uC644\uB8CC" : "\uB2E4\uC74C \uBB38\uC81C" }).addEventListener("click", () => last ? this.close() : this.practice(queue, index + 1));
-      answer.setAttribute("tabindex", "-1");
-      answer.focus();
+      this.review(queue, index, response, answer.createDiv({ cls: "ocop-bank-review" }), buttons);
     });
     heading.focus();
+  }
+  review(queue, index, response, panel, buttons) {
+    const item = queue[index];
+    const reset = () => {
+      panel.empty();
+      buttons.empty();
+    };
+    let lastExplanation;
+    const explain = () => {
+      reset();
+      panel.createEl("strong", { text: "\uCE5C\uAD6C\uC5D0\uAC8C \uC124\uBA85\uD55C\uB2E4\uBA74?" });
+      panel.createEl("p", { text: "\uB2F5\uACFC \uADF8 \uC774\uC720\uB97C \uB0B4 \uB9D0\uB85C \uD55C \uBB38\uC7A5\uC73C\uB85C \uC368 \uBCF4\uC138\uC694." });
+      const input = panel.createEl("textarea", {
+        attr: { rows: "4", "aria-label": "\uB0B4 \uC124\uBA85", placeholder: "\uB0B4\uAC00 \uC774\uB807\uAC8C \uC0DD\uAC01\uD55C \uC774\uC720\uB294\u2026", autocomplete: "off" }
+      });
+      const back = buttons.createEl("button", { text: "\uD574\uC124 \uB2E4\uC2DC \uBCF4\uAE30" });
+      back.addEventListener("click", () => showFeedback(lastExplanation));
+      const check = buttons.createEl("button", { text: "\uB0B4 \uC124\uBA85\uACFC \uBE44\uAD50", cls: "mod-cta" });
+      check.disabled = true;
+      input.addEventListener("input", () => {
+        check.disabled = !input.value.trim();
+        back.hidden = !check.disabled;
+      });
+      check.addEventListener("click", () => {
+        if (input.value.trim()) showFeedback(input.value);
+      });
+      input.focus();
+    };
+    const showFeedback = (explanation) => {
+      var _a;
+      reset();
+      const block = (title, text) => {
+        panel.createEl("strong", { text: title });
+        panel.createDiv({ cls: "ocop-bank-text", text });
+      };
+      lastExplanation = explanation;
+      if (explanation) block("\uB0B4 \uC124\uBA85", explanation);
+      block("\uC774\uBC88 \uB2F5\uC548", response);
+      const previous = panel.createDiv({ cls: "ocop-bank-previous" });
+      previous.createEl("strong", { text: "\uC774\uC804 \uB2F5\uC548\uACFC \uD53C\uB4DC\uBC31" });
+      previous.createDiv({ cls: "setting-item-description", text: "\uC544\uB798 \uD3C9\uAC00\uB294 \uC9C0\uB09C\uBC88 \uB2F5\uC5D0\uB9CC \uD574\uB2F9\uD574\uC694. \uC774\uBC88 \uB2F5\uC548\uC740 \uCC44\uC810\uD558\uC9C0 \uC54A\uC544\uC694." });
+      previous.createDiv({ cls: "ocop-bank-text", text: item.answer });
+      renderQuizMarkdown(previous, item.feedback);
+      buttons.createEl("button", { text: "\uBAA9\uB85D\uC73C\uB85C" }).addEventListener("click", () => void this.load());
+      buttons.createEl("button", { text: "\uD574\uC124 \uAC00\uB9AC\uACE0 \uC124\uBA85\uD558\uAE30" }).addEventListener("click", explain);
+      const last = index + 1 === queue.length;
+      buttons.createEl("button", { cls: "mod-cta", text: last ? "\uC644\uB8CC" : "\uB2E4\uC74C \uBB38\uC81C" }).addEventListener("click", () => last ? this.close() : this.practice(queue, index + 1));
+      panel.setAttribute("tabindex", "-1");
+      panel.focus();
+      (_a = panel.scrollIntoView) == null ? void 0 : _a.call(panel, { block: "start" });
+    };
+    showFeedback();
   }
 };
 
@@ -21832,7 +21884,7 @@ var LearningRecordSaveModal = class extends import_obsidian27.Modal {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.createEl("p", {
-      text: "\uC544\uB798 \uB0B4\uC6A9\uACFC \uC704\uCE58\uB85C \uC774 \uBCF4\uAD00\uD568\uC5D0 \uC0C8 \uB178\uD2B8\uB97C \uB9CC\uB4ED\uB2C8\uB2E4. [\uC800\uC7A5]\uC744 \uB204\uB974\uAE30 \uC804\uC5D0\uB294 \uC544\uBB34\uAC83\uB3C4 \uB9CC\uB4E4\uC5B4\uC9C0\uC9C0 \uC54A\uC73C\uBA70, AI\uC5D0\uB294 \uC544\uBB34\uAC83\uB3C4 \uBCF4\uB0B4\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4."
+      text: "\uD30C\uC77C \uC774\uB984\uACFC \uB0B4\uC6A9\uC744 \uD655\uC778\uD55C \uB4A4 \uC800\uC7A5\uD558\uC138\uC694. \uC774 \uBCF4\uAD00\uD568\uC5D0 \uC0C8 \uB178\uD2B8\uB97C \uB9CC\uB4E4\uACE0, AI\uC5D0\uB294 \uBCF4\uB0B4\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4."
     });
     if (this.input.banner) {
       contentEl.createDiv({ cls: "ocop-learning-record-banner", text: this.input.banner });
@@ -21857,7 +21909,8 @@ var LearningRecordSaveModal = class extends import_obsidian27.Modal {
     buttons.createEl("button", { text: "\uC800\uC7A5 \uC548 \uD568", cls: "ocop-cancel-btn" }).addEventListener("click", () => this.finish(null));
     this.confirmEl = buttons.createEl("button", { text: (_a = this.input.confirmLabel) != null ? _a : "\uC800\uC7A5", cls: "ocop-save-btn mod-cta" });
     this.confirmEl.addEventListener("click", () => {
-      if (!this.target() || recordProblem(this.markdown)) return;
+      const target = this.target();
+      if (!target || target === this.input.blockedPath || recordProblem(this.markdown)) return;
       this.finish({ fileName: this.fileName, markdown: this.markdown });
     });
     this.refresh();
@@ -21870,8 +21923,9 @@ var LearningRecordSaveModal = class extends import_obsidian27.Modal {
     const target = this.target();
     (_a = this.pathEl) == null ? void 0 : _a.setText(target ? `\uC800\uC7A5 \uC704\uCE58: ${target}` : "\uD30C\uC77C \uC774\uB984\uC774 \uC62C\uBC14\uB974\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4 (\uD3F4\uB354 \uAD6C\uBD84\uC790 \uC5C6\uC774 \uC785\uB825\uD558\uC138\uC694).");
     const problem = recordProblem(this.markdown);
+    if (this.problemEl) this.problemEl.hidden = !problem;
     (_b = this.problemEl) == null ? void 0 : _b.setText(problem ? `\uD559\uC2B5 \uAE30\uB85D\uC73C\uB85C \uB2E4\uC2DC \uCC3E\uC744 \uC218 \uC5C6\uB294 \uB0B4\uC6A9\uC785\uB2C8\uB2E4: ${problem}. \uACE0\uCE58\uAC70\uB098 [\uC800\uC7A5 \uC548 \uD568]\uC744 \uB204\uB974\uC138\uC694.` : "");
-    if (this.confirmEl) this.confirmEl.disabled = !target || problem !== null;
+    if (this.confirmEl) this.confirmEl.disabled = !target || target === this.input.blockedPath || problem !== null;
   }
   onClose() {
     var _a;
@@ -21927,26 +21981,36 @@ var LearningRecordController = class {
       banner = earlier.target === "absent" ? BANNERS.missing : BANNERS.conflict;
     }
     const folder = plugin.settings.learningRecordsFolder;
-    const draft = buildRecordDraft({ snapshot, conversation, folder });
-    const choice = await new LearningRecordSaveModal(plugin.app, {
-      folder,
-      fileName: draft.fileName,
-      markdown: draft.markdown,
-      banner,
-      confirmLabel: freshChoice ? "\uC0C8\uB85C \uC800\uC7A5" : "\uC800\uC7A5"
-    }).openAndWait();
-    if (!choice) return null;
-    const outcome = await service.save({
-      conversationId,
-      completionMessageId: messageId,
-      folder,
-      fileName: choice.fileName.trim(),
-      markdown: choice.markdown,
-      previewRevision: 1,
-      freshChoice
-    });
-    this.report(outcome);
-    return outcome;
+    let preview = buildRecordDraft({ snapshot, conversation, folder });
+    let blockedPath;
+    for (let previewRevision = 1; ; previewRevision++) {
+      const choice = await new LearningRecordSaveModal(plugin.app, {
+        folder,
+        fileName: preview.fileName,
+        markdown: preview.markdown,
+        banner,
+        blockedPath,
+        confirmLabel: freshChoice ? "\uC0C8\uB85C \uC800\uC7A5" : "\uC800\uC7A5"
+      }).openAndWait();
+      if (!choice) return null;
+      const outcome = await service.save({
+        conversationId,
+        completionMessageId: messageId,
+        folder,
+        fileName: choice.fileName.trim(),
+        markdown: choice.markdown,
+        previewRevision,
+        freshChoice
+      });
+      if (outcome.kind !== "conflict") {
+        this.report(outcome);
+        return outcome;
+      }
+      preview = choice;
+      blockedPath = outcome.path;
+      banner = "\uC774 \uC704\uCE58\uC5D0\uB294 \uC800\uC7A5\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uC791\uC131\uD55C \uB0B4\uC6A9\uC740 \uC774 \uCC3D\uC5D0 \uB0A8\uC544 \uC788\uC2B5\uB2C8\uB2E4. \uB2E4\uB978 \uD30C\uC77C \uC774\uB984\uC744 \uC785\uB825\uD558\uC138\uC694.";
+      freshChoice = true;
+    }
   }
   async reveal(path21) {
     try {

@@ -1,6 +1,6 @@
 {
   "name": "obsidian-ai-tutor",
-  "version": "0.1.55",
+  "version": "0.1.56",
   "description": "Obsidian AI Tutor - AI-assisted learning embedded in the Obsidian sidebar",
   "main": "main.js",
   "scripts": {

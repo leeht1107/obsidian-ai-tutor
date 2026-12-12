@@ -335,6 +335,26 @@
   flex-shrink: 0;
 }
 
+.ocop-bank .ocop-setup-modal-buttons {
+  flex-wrap: wrap;
+}
+
+.ocop-bank-answer button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--interactive-accent);
+  color: var(--text-accent);
+}
+
+.ocop-bank-review {
+  margin-top: 14px;
+  scroll-margin-top: 6px;
+}
+
+.ocop-bank-previous {
+  border-top: 1px solid var(--background-modifier-border);
+  margin-top: 16px;
+  padding-top: 12px;
+}
+
 .ocop-bank-answer fieldset {
   min-width: 0;
   margin: 0 0 12px;

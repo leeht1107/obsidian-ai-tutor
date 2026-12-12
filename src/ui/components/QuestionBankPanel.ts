@@ -167,7 +167,6 @@ export class QuestionBankPanel {
       response = text;
       compare.disabled = !text.trim();
     };
-    let choices: HTMLFieldSetElement | undefined;
     if (item.meta.freeText) {
       const input = answer.createEl('textarea', {
         attr: { rows: '4', 'aria-label': '이번 답안', placeholder: '답을 입력하세요', spellcheck: 'false', autocomplete: 'off' },
@@ -175,36 +174,91 @@ export class QuestionBankPanel {
       input.addEventListener('input', () => update(input.value));
     } else {
       const fieldset = answer.createEl('fieldset');
-      choices = fieldset;
       fieldset.createEl('legend', { text: item.meta.multiSelect ? '해당하는 답을 모두 고르세요.' : '답을 하나 고르세요.' });
+      const unsure = answer.createEl('button', { text: '모르겠어요', attr: { 'aria-pressed': 'false' } });
       const options = item.meta.options.map(option => {
         const label = fieldset.createEl('label');
         const input = label.createEl('input', {
           attr: { type: item.meta.multiSelect ? 'checkbox' : 'radio', name: 'ocop-bank-option', value: option.label },
         });
         renderQuizInline(label.createSpan({ text: `${option.label}. ` }), option.text);
-        input.addEventListener('change', () => update(options.filter(el => el.checked).map(el => el.value).join(', ')));
+        input.addEventListener('change', () => {
+          unsure.setAttribute('aria-pressed', 'false');
+          update(options.filter(el => el.checked).map(el => el.value).join(', '));
+        });
         return input;
+      });
+      unsure.addEventListener('click', () => {
+        const selected = response !== '모르겠어요';
+        for (const option of options) option.checked = false;
+        unsure.setAttribute('aria-pressed', String(selected));
+        update(selected ? '모르겠어요' : '');
       });
     }
     compare.addEventListener('click', () => {
       if (!response.trim()) return;
-      compare.remove();
-      if (choices) choices.disabled = true;
-      else answer.empty();
-      // Keep both student submissions verbatim, including indentation and Markdown exercises.
-      for (const [title, text] of [['이번 답안', response], ['이전 답안', item.answer]]) {
-        answer.createEl('strong', { text: title });
-        answer.createDiv({ cls: 'ocop-bank-text', text });
+      answer.empty();
+      // Keep the options for context, without showing which ones the student chose.
+      for (const option of item.meta.options) {
+        renderQuizInline(answer.createDiv({ text: `${option.label}. ` }), option.text);
       }
-      answer.createEl('strong', { text: '이전 피드백' });
-      renderQuizMarkdown(answer, item.feedback);
+      this.review(queue, index, response, answer.createDiv({ cls: 'ocop-bank-review' }), buttons);
+    });
+    heading.focus();
+  }
+
+  private review(queue: BankItem[], index: number, response: string, panel: HTMLElement, buttons: HTMLElement): void {
+    const item = queue[index];
+    const reset = () => {
+      panel.empty();
+      buttons.empty();
+    };
+    let lastExplanation: string | undefined;
+    const explain = () => {
+      reset();
+      panel.createEl('strong', { text: '친구에게 설명한다면?' });
+      panel.createEl('p', { text: '답과 그 이유를 내 말로 한 문장으로 써 보세요.' });
+      const input = panel.createEl('textarea', {
+        attr: { rows: '4', 'aria-label': '내 설명', placeholder: '내가 이렇게 생각한 이유는…', autocomplete: 'off' },
+      });
+      const back = buttons.createEl('button', { text: '해설 다시 보기' });
+      back.addEventListener('click', () => showFeedback(lastExplanation));
+      const check = buttons.createEl('button', { text: '내 설명과 비교', cls: 'mod-cta' });
+      check.disabled = true;
+      input.addEventListener('input', () => {
+        check.disabled = !input.value.trim();
+        back.hidden = !check.disabled;
+      });
+      check.addEventListener('click', () => {
+        if (input.value.trim()) showFeedback(input.value);
+      });
+      input.focus();
+    };
+    const showFeedback = (explanation?: string) => {
+      reset();
+      // Keep student writing literal, including indentation and Markdown exercises.
+      const block = (title: string, text: string) => {
+        panel.createEl('strong', { text: title });
+        panel.createDiv({ cls: 'ocop-bank-text', text });
+      };
+      lastExplanation = explanation;
+      if (explanation) block('내 설명', explanation);
+      block('이번 답안', response);
+      const previous = panel.createDiv({ cls: 'ocop-bank-previous' });
+      previous.createEl('strong', { text: '이전 답안과 피드백' });
+      previous.createDiv({ cls: 'setting-item-description', text: '아래 평가는 지난번 답에만 해당해요. 이번 답안은 채점하지 않아요.' });
+      previous.createDiv({ cls: 'ocop-bank-text', text: item.answer });
+      renderQuizMarkdown(previous, item.feedback);
+      buttons.createEl('button', { text: '목록으로' }).addEventListener('click', () => void this.load());
+      buttons.createEl('button', { text: '해설 가리고 설명하기' }).addEventListener('click', explain);
       const last = index + 1 === queue.length;
       buttons.createEl('button', { cls: 'mod-cta', text: last ? '완료' : '다음 문제' })
         .addEventListener('click', () => last ? this.close() : this.practice(queue, index + 1));
-      answer.setAttribute('tabindex', '-1');
-      answer.focus();
-    });
-    heading.focus();
+      panel.setAttribute('tabindex', '-1');
+      panel.focus();
+      // Reveal the feedback from its beginning, leaving room for the actions on short items.
+      panel.scrollIntoView?.({ block: 'start' });
+    };
+    showFeedback();
   }
 }

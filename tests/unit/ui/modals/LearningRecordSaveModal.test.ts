@@ -13,6 +13,7 @@ interface FakeEl {
   text: string;
   value: string;
   disabled: boolean;
+  hidden?: boolean;
   children: FakeEl[];
   handlers: Record<string, Array<() => void>>;
   createEl(tag: string, opts?: Opts): FakeEl;
@@ -42,8 +43,8 @@ function find(root: FakeEl, pred: (el: FakeEl) => boolean): FakeEl[] {
   return [root, ...root.children.flatMap((child) => find(child, pred))].filter(pred);
 }
 
-function open(markdown = VALID) {
-  const modal = new LearningRecordSaveModal({} as any, { folder: '.ai-tutor/learning-records', fileName: 'x', markdown });
+function open(markdown = VALID, blockedPath?: string) {
+  const modal = new LearningRecordSaveModal({} as any, { folder: '.ai-tutor/learning-records', fileName: 'x', markdown, blockedPath });
   const content = fakeEl();
   (modal as any).contentEl = content;
   (modal as any).modalEl = fakeEl();
@@ -57,10 +58,37 @@ function open(markdown = VALID) {
   const type = (value: string) => { area.value = value; area.handlers.input.forEach((h) => h()); };
   const click = () => confirm.handlers.click.forEach((h) => h());
   const texts = () => find(content, () => true).map((e) => e.text).join('\n');
-  return { modal, area, confirm, type, click, texts, settled: () => settled, waiting };
+  const name = find(content, (e) => e.tag === 'input')[0];
+  const rename = (value: string) => { name.value = value; name.handlers.input.forEach((h) => h()); };
+  const warning = find(content, (e) => e.cls === 'ocop-learning-record-banner')[0];
+  return { modal, area, confirm, type, rename, warning, click, texts, settled: () => settled, waiting };
 }
 
 describe('LearningRecordSaveModal metadata guard', () => {
+  it('requires a different resolved path before confirming a conflicting draft', async () => {
+    const m = open(VALID, '.ai-tutor/learning-records/x.md');
+    expect(m.confirm.disabled).toBe(true);
+    m.rename(' x.md ');
+    expect(m.confirm.disabled).toBe(true);
+    m.confirm.disabled = false;
+    m.click();
+    expect(m.modal.close).not.toHaveBeenCalled();
+    m.rename('재현율');
+    expect(m.confirm.disabled).toBe(false);
+    m.click();
+    await m.waiting;
+    expect(m.settled()).toEqual({ fileName: '재현율', markdown: VALID });
+  });
+
+  it('only shows a warning when the draft has a problem', () => {
+    const m = open();
+    expect(m.warning.hidden).toBe(true);
+    m.type('# 본문만 남김');
+    expect(m.warning.hidden).toBe(false);
+    m.type(VALID);
+    expect(m.warning.hidden).toBe(true);
+  });
+
   it('positive control: the generated record saves with exactly the shown bytes', async () => {
     const m = open();
     m.click();
