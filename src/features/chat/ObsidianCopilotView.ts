@@ -46,6 +46,7 @@ import {
 import { LearningRecordController } from './controllers/LearningRecordController';
 import { MessageRenderer } from './rendering';
 import { QuestionBankActions } from './rendering/QuestionBankActions';
+import { StudyReviewCard } from './rendering/StudyReviewCard';
 import { AsyncSubagentManager } from './services/AsyncSubagentManager';
 import { InstructionRefineService } from './services/InstructionRefineService';
 import { TitleGenerationService } from './services/TitleGenerationService';
@@ -143,6 +144,10 @@ export class ObsidianCopilotView extends ItemView {
 
     const header = container.createDiv({ cls: 'ocop-header' });
     this.buildHeader(header);
+    const reviews = new StudyReviewCard(
+      container.createDiv({ cls: 'ocop-study-review' }), this.plugin.storage,
+      async item => await this.inputController?.startMinuteReview(item) ?? false,
+    );
 
     this.socraticBanner = new SocraticBanner();
     this.socraticBanner.mount(container);
@@ -157,7 +162,7 @@ export class ObsidianCopilotView extends ItemView {
     this.buildInputArea(inputContainerEl);
 
     const questions = new QuestionBankActions(this.plugin.app, this.state, () => this.plugin.settings.questionBankFolder);
-    this.renderer = new MessageRenderer(this.plugin.app, this, this.messagesEl, questions);
+    this.renderer = new MessageRenderer(this.plugin.app, this, this.messagesEl, questions, reviews);
 
     this.initializeControllers();
     this.wireEventHandlers();
@@ -170,6 +175,12 @@ export class ObsidianCopilotView extends ItemView {
     this.selectionController?.start();
 
     await this.conversationController?.createNew();
+    this.registerEvent(this.plugin.app.workspace.on('active-leaf-change', leaf => {
+      if (leaf === this.leaf) reviews.checkDay();
+    }));
+    this.registerDomEvent(window, 'focus', () => reviews.checkDay());
+    this.registerInterval(window.setInterval(() => reviews.checkDay(), 60000));
+    await reviews.refresh();
   }
 
   async onClose() {
@@ -477,7 +488,7 @@ export class ObsidianCopilotView extends ItemView {
       getComponent: () => this,
       setBashExpansionActive: (active) => this.plugin.setBashExpansionActive(active),
       showSocraticBanner: (scopeLabel, focusText, onHint, onStuck) => {
-        this.socraticBanner?.show(scopeLabel, focusText, onHint, onStuck);
+        this.socraticBanner?.show(scopeLabel, focusText, onHint, onStuck, this.state.socraticSession?.minuteReview);
       },
       hideSocraticBanner: () => {
         this.socraticBanner?.hide();

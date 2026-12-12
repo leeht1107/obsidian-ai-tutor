@@ -411,6 +411,21 @@ describe('StreamController - Text Content', () => {
   });
 
   describe('Socratic summary parsing', () => {
+    it('keeps a split control prefix out of the visible stream without dropping a normal heading', async () => {
+      deps.state.socraticSession = { scopeLabel: '복습', currentDepth: 1, maxDepth: 3, isSummaryPhase: false };
+      deps.state.currentContentEl = createMockElement();
+      await controller.appendText('##SOCR');
+      expect(deps.state.currentTextEl?.textContent).toBe('');
+      await controller.appendText('ATIC_SUMMARY##\n### 풀이 확인');
+      await controller.appendText('\n분모를 확인해요.');
+      expect(deps.state.currentTextEl?.textContent?.trim()).toBe('### 풀이 확인\n분모를 확인해요.');
+      expect(deps.state.currentTextContent).toContain('##SOCRATIC_SUMMARY##');
+      await controller.finalizeCurrentTextBlock(createTestMessage());
+      await controller.appendText('##');
+      await controller.appendText('# 첫 질문');
+      expect(deps.state.currentTextEl?.textContent).toBe('### 첫 질문');
+    });
+
     it('detects summary markers with leading indentation', async () => {
       const msg = createTestMessage();
       deps.state.currentContentEl = createMockElement();
@@ -424,6 +439,9 @@ describe('StreamController - Text Content', () => {
       await controller.finalizeCurrentTextBlock(msg);
 
       expect(msg.socraticTurn).toEqual({ isSummary: true });
+      expect(msg.contentBlocks).toContainEqual({ type: 'text', content: expect.stringContaining('##SOCRATIC_SUMMARY##') });
+      expect(deps.renderer.renderContent).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('발견의 여정 요약'));
+      expect(deps.renderer.renderContent).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining('##SOCRATIC_SUMMARY##'));
     });
   });
 

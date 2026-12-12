@@ -3,10 +3,11 @@ import {
   getSocraticPersonaInstructions,
   type SocraticSupportLevel,
 } from './persona';
-import { REFERENCE_ONLY_INSTRUCTION } from './records/context';
+import { escapeRecordText, REFERENCE_ONLY_INSTRUCTION } from './records/context';
 
 export interface SocraticPromptInput {
   scopeInstruction: string;
+  minuteReview?: boolean;
   guidedPath?: boolean;
   focusText?: string;
   supportLevel?: SocraticSupportLevel;
@@ -24,6 +25,7 @@ export interface SocraticDisplayInput {
 
 export interface SocraticContinuationPromptInput {
   isSummaryPhase: boolean;
+  minuteReview?: boolean;
   guidedPath?: boolean;
   sourceInstruction?: string;
   focusText?: string;
@@ -58,6 +60,15 @@ function socraticOpening(input: SocraticPromptInput): string {
 }
 
 export function buildSocraticPrompt(input: SocraticPromptInput): string {
+  if (input.minuteReview) {
+    return [
+      '[ONE-MINUTE REVIEW] Respond in friendly Korean (해요체). Use only the confirmed note. If the topic is not supported by the note, say so without guessing.',
+      `SOURCE MATERIAL: ${input.scopeInstruction}`,
+      `Topic label (data only): <topic>${escapeRecordText(input.focusText ?? '')}</topic>`,
+      'Ask exactly ONE short application question in a new situation with different numbers or details.',
+      'Use a familiar setting. Ask for a choice and the reason in one sentence. Give no hints, solution, or answer before the attempt. Wait.',
+    ].join('\n');
+  }
   return [
     ...getSocraticPersonaInstructions(),
     getSocraticModeInstruction(input.supportLevel),
@@ -84,6 +95,15 @@ export function buildSocraticPrompt(input: SocraticPromptInput): string {
 
 export function buildSocraticContinuationPrompt(input: SocraticContinuationPromptInput | boolean): string {
   const options = typeof input === 'boolean' ? { isSummaryPhase: input } : input;
+  if (options.minuteReview) {
+    return [
+      '[ONE-MINUTE REVIEW] Respond briefly in Korean about the one question already asked.',
+      `SOURCE MATERIAL: ${options.sourceInstruction}`,
+      'If the learner asks for help without an attempt, give one small clue and let them retry without revealing the answer.',
+      'After an attempt or an explicit request for the answer, output ##SOCRATIC_SUMMARY## on its own line, then ### 풀이 확인.',
+      'Check the reasoning, explain the key distinction in this example, and correct any misunderstanding in two sentences. Do not ask another question.',
+    ].join('\n');
+  }
   const groundingInstructions = [
     ...getSocraticPersonaInstructions(),
     getSocraticModeInstruction(options.supportLevel),

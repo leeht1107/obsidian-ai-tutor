@@ -8,13 +8,40 @@ const SUMMARY_MARKER = /^ {0,3}##SOCRATIC_SUMMARY##/;
  * list item) followed by actual summary text. A quoted example or a reply cut off after the
  * marker does not end the session.
  */
-export function parseSocraticMeta(content: string): SocraticTurnMeta | undefined {
+function summaryLine(content: string): number {
   const lines = withoutFencedCode(content.replace(/\r\n/g, '\n')).split('\n');
   const at = lines.findIndex((line) => SUMMARY_MARKER.test(line));
-  if (at === -1) return undefined;
+  if (at === -1) return -1;
   const sameLine = lines[at].replace(SUMMARY_MARKER, '').trim();
-  if (!sameLine && !lines.slice(at + 1).some((line) => line.trim() !== '')) return undefined;
-  return { isSummary: true };
+  if (!sameLine && !lines.slice(at + 1).some((line) => line.trim() !== '')) return -1;
+  return at;
+}
+
+export function parseSocraticMeta(content: string): SocraticTurnMeta | undefined {
+  return summaryLine(content) === -1 ? undefined : { isSummary: true };
+}
+
+/** Buffer only a possible leading control marker, including one split across chunks. */
+export function socraticStreamText(previous: string, chunk: string): string {
+  const marker = '##SOCRATIC_SUMMARY##';
+  if (previous.length >= marker.length + 3) return chunk;
+  const pending = previous.replace(/^ {0,3}/, '');
+  if (pending === marker || !marker.startsWith(pending)) return chunk;
+  const combined = previous + chunk;
+  const text = combined.replace(/^ {0,3}/, '');
+  if (marker.startsWith(text)) return '';
+  return combined.replace(SUMMARY_MARKER, '');
+}
+
+/** Display only. Keep the marker in the stored transcript for session and record parsing. */
+export function displaySocraticText(content: string): string {
+  if (!content.includes('##SOCRATIC_SUMMARY##')) return content;
+  const at = summaryLine(content);
+  if (at === -1) return content;
+  const lines = content.split('\n');
+  lines[at] = lines[at].replace(SUMMARY_MARKER, '').trimStart();
+  if (!lines[at]) lines.splice(at, 1);
+  return lines.join('\n');
 }
 
 /** A Markdown container prefix a fence or a line can sit behind: `> `, `- `, `1. `. */

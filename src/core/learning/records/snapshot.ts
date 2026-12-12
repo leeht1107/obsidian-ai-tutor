@@ -6,6 +6,8 @@ export interface SnapshotSession {
   conversationId: string;
   learningSessionId: string;
   scopeLabel: string;
+  focusText?: string;
+  minuteReview?: boolean;
   sourcePaths: string[];
   sourceFingerprints?: Record<string, string>;
   totalQuestions?: number;
@@ -77,6 +79,7 @@ export function buildQuizSnapshot(input: {
     sourcePaths: [...session.sourcePaths],
     ...(session.sourceFingerprints ? { sourceFingerprints: { ...session.sourceFingerprints } } : {}),
     scopeLabel: session.scopeLabel,
+    ...(session.focusText ? { focusText: session.focusText } : {}),
     totalQuestions: session.totalQuestions,
     questions: collectQuizQuestionRefs(scoped),
     reportOrigin: hasSummary ? 'ai-draft' : 'local-evidence',
@@ -107,7 +110,9 @@ export function buildSocraticSnapshot(input: {
     sourcePaths: [...session.sourcePaths],
     ...(session.sourceFingerprints ? { sourceFingerprints: { ...session.sourceFingerprints } } : {}),
     scopeLabel: session.scopeLabel,
+    ...(session.focusText ? { focusText: session.focusText } : {}),
     questions: [],
+    ...(session.minuteReview ? { minuteReview: true } : {}),
     summaryMessageId: completionMessageId,
     ...(synthesis ? { synthesisMessageId: synthesis.id } : {}),
     reportOrigin: 'ai-draft',

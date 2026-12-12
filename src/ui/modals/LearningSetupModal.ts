@@ -85,6 +85,7 @@ export interface QuizSetupResult {
 export interface SocraticSetupResult {
   mode: 'socratic';
   guidedPath?: boolean;
+  minuteReview?: boolean;
   prompt: string;
   displayContent: string;
   sourceInstruction: string;
@@ -121,6 +122,7 @@ export class LearningSetupModal extends Modal {
   private emptyNotePaths = new Set<string>();
   private starting = false;
   private practicing = false;
+  private minuteReview = false;
   private records: LearningRecordSummary[] = [];
   private selectedRecordPaths = new Set<string>();
   private startSource: StartingSource = 'materials';
@@ -148,9 +150,17 @@ export class LearningSetupModal extends Modal {
   }
 
   onOpen() {
-    this.setTitle('학습 시작');
+    this.setTitle(this.minuteReview ? '1분 복습' : '학습 시작');
     this.modalEl.addClass('ocop-slash-modal');
     this.modalEl.addClass('ocop-learning-setup-modal');
+    if (this.minuteReview) {
+      this.contentEl.createEl('p', { text: '복습할 노트를 확인하고 있어요.' });
+      void this.start().catch(() => {
+        new Notice('원래 노트를 확인하지 못했어요. 복습 목록에 그대로 남겨 두었어요.');
+        this.close();
+      });
+      return;
+    }
     this.renderContent();
     void this.loadRecords();
   }
@@ -400,6 +410,11 @@ export class LearningSetupModal extends Modal {
         return;
       }
       const result = this.buildResult();
+      if (this.minuteReview && !result.hasSourceNotes) {
+        new Notice(`원래 노트가 비었거나 찾을 수 없어요. 경로를 확인해 주세요. ${this.activeFilePath}`);
+        this.close();
+        return;
+      }
       if (!this.canStart(result)) return;
       if (result.mode === 'socratic') {
         // Socratic confirms what will be read before anything is dispatched; Quiz is unchanged.
@@ -700,7 +715,10 @@ export class LearningSetupModal extends Modal {
 
   /** What will be sent, shown before anything is dispatched. */
   private renderStartPreview(result: SocraticSetupResult, bodies: LearningRecordBody[], excerpts: SourceExcerpt[]): void {
-    this.contentEl.createEl('h3', { text: '이대로 시작할까요?' });
+    this.contentEl.createEl('h3', { text: result.minuteReview ? result.focusText : '이대로 시작할까요?' });
+    if (result.minuteReview) {
+      this.contentEl.createEl('p', { text: '새 대화에서 이 노트로 한 문제만 풀어요. 새로운 상황에 적용하고 이유를 말해 보세요.' });
+    }
     if (result.guidedPath) {
       const path = this.contentEl.createDiv({ cls: 'ocop-learning-setup-intro' });
       path.createEl('strong', { text: '추천 순서로 시작' });
@@ -765,7 +783,11 @@ export class LearningSetupModal extends Modal {
         : '지난 기록은 사용하지 않습니다. 시작 직전에 노트가 바뀌면 다시 확인을 요청합니다.',
     });
     const buttonsEl = this.contentEl.createDiv({ cls: 'ocop-setup-modal-buttons' });
-    buttonsEl.createEl('button', { text: '뒤로', cls: 'ocop-cancel-btn' }).addEventListener('click', () => {
+    buttonsEl.createEl('button', { text: result.minuteReview ? '취소' : '뒤로', cls: 'ocop-cancel-btn' }).addEventListener('click', () => {
+      if (result.minuteReview) {
+        this.close();
+        return;
+      }
       this.pendingStart = null;
       this.renderContent();
     });
@@ -780,6 +802,11 @@ export class LearningSetupModal extends Modal {
       this.resolvePromise(null);
       this.resolvePromise = null;
     }
+  }
+
+  openMinuteReview(): Promise<LearningSetupResult | null> {
+    this.minuteReview = true;
+    return this.openAndWait();
   }
 
   openAndWait(): Promise<LearningSetupResult | null> {
@@ -847,7 +874,10 @@ export class LearningSetupModal extends Modal {
     return {
       mode: 'socratic',
       guidedPath,
-      displayContent: buildSocraticDisplayContent({ displayScope, focusText, guidedPath }),
+      ...(this.minuteReview ? { minuteReview: true } : {}),
+      displayContent: this.minuteReview
+        ? `${displayScope} · ${focusText}`
+        : buildSocraticDisplayContent({ displayScope, focusText, guidedPath }),
       sourceInstruction: scopeInstruction,
       focusText,
       hasSourceNotes,
@@ -857,7 +887,7 @@ export class LearningSetupModal extends Modal {
       recordPaths: recordBodies.map((body) => body.path),
       recordFingerprints,
       referenceOnly,
-      prompt: buildSocraticPrompt({ scopeInstruction, focusText, guidedPath, supportLevel: 1, recordContext, referenceOnly }),
+      prompt: buildSocraticPrompt({ scopeInstruction, focusText, minuteReview: this.minuteReview, guidedPath, supportLevel: 1, recordContext, referenceOnly }),
     };
   }
 
@@ -871,7 +901,7 @@ export class LearningSetupModal extends Modal {
     const isCurrentNote = this.learningScope === 'current-note' && this.activeFilePath !== null;
     if (isCurrentNote && this.activeFilePath) {
       candidates = [this.activeFilePath];
-      displayScope = `현재 노트 · ${getBasename(this.activeFilePath)}`;
+      displayScope = `${this.minuteReview ? '1분 복습' : '현재 노트'} · ${getBasename(this.activeFilePath)}`;
     } else if (this.learningScope === 'note') {
       candidates = Array.from(this.selectedNotePaths);
       displayScope = '';

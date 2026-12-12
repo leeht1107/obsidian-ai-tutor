@@ -29,6 +29,7 @@ import {
   sha256,
   type SnapshotSession,
 } from '../../../core/learning/records';
+import type { ReviewTopic } from '../../../core/learning/studyReview';
 import { resolveEffectivePermissionMode } from '../../../core/providers/providerRegistry';
 import { isCommandBlocked } from '../../../core/security/BlocklistChecker';
 import { ObsidianRecordFs } from '../../../core/storage/LearningRecordFs';
@@ -146,6 +147,7 @@ interface QuizSessionInit {
 interface SocraticSessionInit {
   scopeLabel: string;
   guidedPath?: boolean;
+  minuteReview?: boolean;
   focusText?: string;
   sourceInstruction?: string;
   sourcePaths?: string[];
@@ -401,6 +403,36 @@ export class InputController {
     return false;
   }
 
+  private canBeginReview(): boolean {
+    const { state } = this.deps;
+    if (state.isStreaming || state.quizSession || state.socraticSession || state.queuedMessage) {
+      new Notice('진행 중인 학습이나 답변을 마친 뒤 복습을 시작해 주세요.');
+      return false;
+    }
+    if (this.deps.getInputEl().value.trim() || this.deps.getImageContextManager()?.hasImages()) {
+      new Notice('작성 중인 메시지나 첨부를 먼저 확인해 주세요. 복습은 새 대화에서 시작해요.');
+      return false;
+    }
+    return true;
+  }
+
+  async startMinuteReview(item: ReviewTopic): Promise<boolean> {
+    if (!this.canBeginReview()) return false;
+    const { plugin, state } = this.deps;
+    const conversationId = state.currentConversationId;
+    const folder = plugin.settings.questionBankFolder ?? DEFAULT_QUESTION_BANK_FOLDER;
+    if (isQuestionBankPath(item.sourcePath, folder)) {
+      new Notice('문제은행에 있는 노트는 복습 자료로 사용할 수 없어요.');
+      return false;
+    }
+    const modal = new LearningSetupModal(plugin.app, item.sourcePath, 'socratic', item.topic, this.recordSource(), folder);
+    const result = await modal.openMinuteReview();
+    if (result?.mode === 'socratic' && result.minuteReview) {
+      return (await this.sendLearningSetupResult(result, {}, conversationId)) === 'completed';
+    }
+    return false;
+  }
+
   private async sendLearningSetupResult(
     result: LearningSetupResult,
     options: {
@@ -437,6 +469,7 @@ export class InputController {
       return;
     }
 
+    if (result.minuteReview && !this.canBeginReview()) return;
     if (result.entry) {
       // Saved-record entry (new, review, continue): none of the earlier conversation may leak in.
       if (!(await this.startFreshConversation())) {
@@ -447,7 +480,7 @@ export class InputController {
       sharedOptions.editorContextOverride = null;
     }
 
-    await this.sendMessage({
+    return this.sendMessage({
       ...sharedOptions,
       socraticSessionInit: {
         scopeLabel: result.displayContent,
@@ -457,6 +490,7 @@ export class InputController {
         sourceFingerprints: result.sourceFingerprints,
         recordEntry: result.entry,
         guidedPath: result.guidedPath,
+        ...(result.minuteReview ? { minuteReview: true, enableWebSearch: false } : {}),
       },
     });
   }
@@ -620,6 +654,7 @@ export class InputController {
         sourcePaths: socraticSessionInit.sourcePaths,
         sourceFingerprints: socraticSessionInit.sourceFingerprints,
         ...(socraticSessionInit.quizReview ? { quizReview: true } : {}),
+        ...(socraticSessionInit.minuteReview ? { minuteReview: true } : {}),
         ...(socraticSessionInit.guidedPath ? { guidedPath: true } : {}),
         ...(socraticSessionInit.recordEntry ? { recordEntry: socraticSessionInit.recordEntry } : {}),
       };
@@ -888,6 +923,7 @@ ${promptToSend}`;
       const socraticControl = buildSocraticContinuationPrompt({
         isSummaryPhase: s.isSummaryPhase,
         guidedPath: s.guidedPath,
+        minuteReview: s.minuteReview,
         sourceInstruction: s.sourceInstruction,
         focusText: s.focusText,
         supportLevel,
@@ -913,7 +949,7 @@ ${promptToSend}`;
     // Add external context paths to query
     const externalContextSelector = this.deps.getExternalContextSelector();
     // External contexts are mutable and were not captured with the Quiz, so a review never reads them.
-    const externalContextPaths = state.socraticSession?.quizReview ? undefined : externalContextSelector?.getExternalContexts();
+    const externalContextPaths = state.socraticSession?.quizReview || state.socraticSession?.minuteReview ? undefined : externalContextSelector?.getExternalContexts();
     if (externalContextPaths && externalContextPaths.length > 0) {
       queryOptions = {
         ...queryOptions,
@@ -1099,7 +1135,7 @@ ${promptToSend}`;
   }
 
   private snapshotSession(
-    session: { sourcePaths?: string[]; sourceFingerprints?: Record<string, string>; scopeLabel: string; learningSessionId?: string; totalQuestions?: number },
+    session: { sourcePaths?: string[]; sourceFingerprints?: Record<string, string>; scopeLabel: string; focusText?: string; minuteReview?: boolean; learningSessionId?: string; totalQuestions?: number },
   ): SnapshotSession | null {
     const conversationId = this.deps.state.currentConversationId;
     if (!conversationId || !session.learningSessionId) return null;
@@ -1107,6 +1143,8 @@ ${promptToSend}`;
       conversationId,
       learningSessionId: session.learningSessionId,
       scopeLabel: session.scopeLabel,
+      focusText: session.focusText,
+      minuteReview: session.minuteReview,
       sourcePaths: session.sourcePaths ?? [],
       sourceFingerprints: session.sourceFingerprints,
       totalQuestions: session.totalQuestions,
@@ -1148,7 +1186,7 @@ ${promptToSend}`;
       return;
     }
     assistantMsg.learningSnapshot = snapshot;
-    if (contentEl) renderLearningRecordActions(contentEl, assistantMsg);
+    if (contentEl) renderLearningRecordActions(contentEl, assistantMsg, this.deps.renderer.reviews);
   }
 
   private shouldUseCurrentNoteOnlyScope(content: string): boolean {

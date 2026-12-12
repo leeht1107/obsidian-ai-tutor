@@ -63,6 +63,7 @@ export interface QuizSessionState {
 export interface SocraticSessionState {
   /** This conversation started with a suggested order from the selected notes. */
   guidedPath?: boolean;
+  minuteReview?: boolean;
   maxDepth: number;
   currentDepth: number;
   scopeLabel: string;

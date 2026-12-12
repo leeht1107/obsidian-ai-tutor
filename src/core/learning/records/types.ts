@@ -62,6 +62,8 @@ export interface CompletedLearningSnapshot {
   /** Fingerprints observed at setup, when the sources could be read. */
   sourceFingerprints?: Record<string, string>;
   scopeLabel: string;
+  focusText?: string;
+  minuteReview?: boolean;
   questions: LearningQuestionRef[];
   totalQuestions?: number;
   /** Socratic: the assistant message holding the session summary. */

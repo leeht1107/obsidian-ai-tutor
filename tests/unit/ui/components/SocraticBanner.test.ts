@@ -142,6 +142,18 @@ function withMockDocument(run: (container: MockElement) => void): void {
 }
 
 describe('SocraticBanner', () => {
+  it('uses one short title and the review topic without a duplicate status badge', () => {
+    withMockDocument((container) => {
+      const banner = new SocraticBanner();
+      banner.mount(container as unknown as HTMLElement);
+      banner.show('고객 이탈 예측', '정밀도와 재현율', jest.fn(), jest.fn(), true);
+      expect(container.querySelectorAll('.ocop-socratic-banner-title')[0].textContent).toContain('1분 복습');
+      expect(container.querySelectorAll('.ocop-socratic-banner-topic')[0].textContent).toContain('정밀도와 재현율');
+      expect(container.querySelectorAll('.ocop-socratic-banner-badge')).toHaveLength(0);
+      expect(container.querySelectorAll('.ocop-socratic-banner-action-btn')).toHaveLength(2);
+    });
+  });
+
   it('wires the 힌트/모르겠어요 shortcut buttons without closing or replacing the banner', () => {
     withMockDocument((container) => {
       const banner = new SocraticBanner();

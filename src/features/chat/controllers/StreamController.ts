@@ -6,9 +6,11 @@
  */
 
 import {
+  displaySocraticText,
   normalizeQuizMarkdown,
   parseQuizQuestionMeta,
   parseSocraticMeta,
+  socraticStreamText,
 } from '../../../core/learning';
 import { isPlanModeTool, isWriteEditTool, TOOL_AGENT_OUTPUT, TOOL_ASK_USER_QUESTION, TOOL_TASK, TOOL_TODO_WRITE } from '../../../core/tools/toolNames';
 import type { AskUserQuestionQuestion, ChatMessage, StreamChunk, SubagentInfo, ToolCallInfo } from '../../../core/types';
@@ -419,10 +421,11 @@ export class StreamController {
       state.currentTextContent = '';
     }
 
+    const visible = state.socraticSession ? socraticStreamText(state.currentTextContent, text) : text;
     state.currentTextContent += text;
     // Append the new text only. Re-assigning textContent rewrote the whole answer
     // into the DOM on every chunk, so a long one got slower the longer it ran.
-    state.currentTextEl.append(text);
+    if (visible) state.currentTextEl.append(visible);
   }
 
   /** Finalizes the current text block. */
@@ -447,7 +450,8 @@ export class StreamController {
 
     if (state.currentTextEl && finalizedText) {
       state.currentTextEl.removeClass('ocop-text-block-streaming');
-      await renderer.renderContent(state.currentTextEl, finalizedText);
+      const display = msg?.socraticTurn?.isSummary ? displaySocraticText(finalizedText) : finalizedText;
+      await renderer.renderContent(state.currentTextEl, display);
     }
     state.currentTextEl = null;
     state.currentTextContent = '';

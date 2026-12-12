@@ -3622,7 +3622,7 @@ async function removeSkill(app, skillName, providerId, host, skillPath) {
     const parent = path17.resolve(path17.dirname(skillPath));
     skillsRoot = path17.basename(skillPath) === skillName && listedRoots(app, providerId).includes(parent) ? parent : null;
     if (!skillsRoot) {
-      new import_obsidian31.Notice(`Skill "${skillName}" is not in this provider's skills folder`);
+      new import_obsidian32.Notice(`Skill "${skillName}" is not in this provider's skills folder`);
       return false;
     }
   }
@@ -3638,11 +3638,11 @@ async function removeSkill(app, skillName, providerId, host, skillPath) {
   try {
     const skillPath2 = path17.join(skillsRoot, skillName);
     if (!fs15.existsSync(skillPath2)) {
-      new import_obsidian31.Notice(`Skill "${skillName}" not found`);
+      new import_obsidian32.Notice(`Skill "${skillName}" not found`);
       return false;
     }
     fs15.rmSync(skillPath2, { recursive: true });
-    new import_obsidian31.Notice(`Skill "${skillName}" removed`);
+    new import_obsidian32.Notice(`Skill "${skillName}" removed`);
     return true;
   } catch (error) {
     console.error(`Failed to remove skill "${skillName}":`, error);
@@ -3664,7 +3664,7 @@ async function installObsidianSkills(app, providerId, host) {
       writeBundledSkill(skillsBasePath, "obsidian-markdown", OBSIDIAN_MARKDOWN_SKILL),
       writeBundledSkill(skillsBasePath, "json-canvas", JSON_CANVAS_SKILL)
     ].filter((result) => result === "kept").length;
-    new import_obsidian31.Notice(kept > 0 ? `\uAC19\uC740 \uC774\uB984\uC758 \uC2A4\uD0AC\uC774 \uC774\uBBF8 \uC788\uC5B4 ${kept}\uAC1C\uB294 \uADF8\uB300\uB85C \uB450\uC5C8\uC2B5\uB2C8\uB2E4.` : "\u2705 Obsidian \uC2A4\uD0AC\uC744 \uC124\uCE58\uD588\uC2B5\uB2C8\uB2E4.");
+    new import_obsidian32.Notice(kept > 0 ? `\uAC19\uC740 \uC774\uB984\uC758 \uC2A4\uD0AC\uC774 \uC774\uBBF8 \uC788\uC5B4 ${kept}\uAC1C\uB294 \uADF8\uB300\uB85C \uB450\uC5C8\uC2B5\uB2C8\uB2E4.` : "\u2705 Obsidian \uC2A4\uD0AC\uC744 \uC124\uCE58\uD588\uC2B5\uB2C8\uB2E4.");
     return true;
   } catch (error) {
     console.error("Failed to install Obsidian Skills:", error);
@@ -3697,7 +3697,7 @@ async function uninstallObsidianSkills(app, providerId, host) {
       const dir = path17.join(skillsBasePath, name);
       if (fs15.readdirSync(dir).length === 0) fs15.rmdirSync(dir);
     }
-    new import_obsidian31.Notice("Obsidian Skills removed");
+    new import_obsidian32.Notice("Obsidian Skills removed");
     return true;
   } catch (error) {
     console.error("Failed to uninstall Obsidian Skills:", error);
@@ -3712,7 +3712,7 @@ async function uninstallObsidianSkills(app, providerId, host) {
 }
 async function getRepoDefaultBranch(owner, repo) {
   try {
-    const response = await (0, import_obsidian31.requestUrl)({
+    const response = await (0, import_obsidian32.requestUrl)({
       url: `https://api.github.com/repos/${owner}/${repo}`,
       throw: false
     });
@@ -3727,7 +3727,7 @@ async function getRepoDefaultBranch(owner, repo) {
 }
 async function checkRawUrl(url) {
   try {
-    const res = await (0, import_obsidian31.requestUrl)({ url, throw: false });
+    const res = await (0, import_obsidian32.requestUrl)({ url, throw: false });
     return res.status === 200;
   } catch (e) {
     return false;
@@ -3809,7 +3809,7 @@ async function collectFolderFiles(folder, listDir, maxFiles = MAX_SKILL_FILES) {
 }
 async function listGitHubDir(folder, dirPath) {
   const url = `https://api.github.com/repos/${folder.owner}/${folder.repo}/contents/${dirPath}?ref=${folder.ref}`;
-  const response = await (0, import_obsidian31.requestUrl)({ url, throw: false });
+  const response = await (0, import_obsidian32.requestUrl)({ url, throw: false });
   if (response.status === 403 || response.status === 429) {
     throw new Error("GitHub is rate-limiting this computer. Wait an hour, or install the skill folder by hand.");
   }
@@ -3822,13 +3822,13 @@ async function listGitHubDir(folder, dirPath) {
 }
 async function installSkillFolder(folder, providerId, vaultPath) {
   var _a, _b, _c;
-  new import_obsidian31.Notice(`Reading ${folder.dir}...`);
+  new import_obsidian32.Notice(`Reading ${folder.dir}...`);
   const files = await collectFolderFiles(folder, (dirPath) => listGitHubDir(folder, dirPath));
   const manifestFile = files.find((file) => file.relativePath === "SKILL.md");
   if (((_a = manifestFile.size) != null ? _a : 0) > MAX_SKILL_BYTES) {
     throw new Error(`That folder's SKILL.md is too large to install (limit ${Math.round(MAX_SKILL_BYTES / 1024 / 1024)} MB).`);
   }
-  const manifest = await (0, import_obsidian31.requestUrl)({ url: manifestFile.downloadUrl, throw: false });
+  const manifest = await (0, import_obsidian32.requestUrl)({ url: manifestFile.downloadUrl, throw: false });
   if (manifest.status !== 200) throw new Error(`Failed to download SKILL.md (status ${manifest.status}).`);
   if (manifest.arrayBuffer.byteLength > MAX_SKILL_BYTES) {
     throw new Error(`That folder's SKILL.md is too large to install (limit ${Math.round(MAX_SKILL_BYTES / 1024 / 1024)} MB).`);
@@ -3855,7 +3855,7 @@ async function installSkillFolder(folder, providerId, vaultPath) {
   }
   fs15.mkdirSync(stagingDir, { recursive: true });
   try {
-    new import_obsidian31.Notice(`Downloading ${files.length} files...`);
+    new import_obsidian32.Notice(`Downloading ${files.length} files...`);
     let bytes = manifest.arrayBuffer.byteLength;
     for (const file of files) {
       const target = resolveSkillFilePath(stagingDir, file.relativePath);
@@ -3865,7 +3865,7 @@ async function installSkillFolder(folder, providerId, vaultPath) {
         if (bytes + ((_c = file.size) != null ? _c : 0) > MAX_SKILL_BYTES) {
           throw new Error(`That folder is too large to install as one skill (limit ${Math.round(MAX_SKILL_BYTES / 1024 / 1024)} MB).`);
         }
-        const response = await (0, import_obsidian31.requestUrl)({ url: file.downloadUrl, throw: false });
+        const response = await (0, import_obsidian32.requestUrl)({ url: file.downloadUrl, throw: false });
         if (response.status !== 200) {
           throw new Error(`Failed to download ${file.relativePath} (status ${response.status}).`);
         }
@@ -3898,13 +3898,13 @@ async function installSkillFolder(folder, providerId, vaultPath) {
         fs15.rmSync(replacedDir, { recursive: true, force: true });
         fs15.renameSync(backupDir, replacedDir);
       } else {
-        new import_obsidian31.Notice(`Your previous copy is in "${REPLACING_PREFIX}${skillName}" \u2014 "${REPLACED_PREFIX}${skillName}" was already taken.`);
+        new import_obsidian32.Notice(`Your previous copy is in "${REPLACING_PREFIX}${skillName}" \u2014 "${REPLACED_PREFIX}${skillName}" was already taken.`);
       }
     }
   } finally {
     fs15.rmSync(stagingDir, { recursive: true, force: true });
   }
-  new import_obsidian31.Notice(`\u2705 Skill "${skillName}" installed (${files.length} files).`);
+  new import_obsidian32.Notice(`\u2705 Skill "${skillName}" installed (${files.length} files).`);
   return true;
 }
 async function installSkillFromUrl(app, url, providerId, host) {
@@ -3932,7 +3932,7 @@ async function installSkillFromUrl(app, url, providerId, host) {
           rawUrl = rawUrl.replace(/\/$/, "") + "/SKILL.md";
         }
       } else {
-        new import_obsidian31.Notice("Searching for SKILL.md in repository...");
+        new import_obsidian32.Notice("Searching for SKILL.md in repository...");
         const foundUrl = await findSkillInRepo(url);
         if (foundUrl) {
           rawUrl = foundUrl;
@@ -3941,8 +3941,8 @@ async function installSkillFromUrl(app, url, providerId, host) {
         }
       }
     }
-    new import_obsidian31.Notice(`Downloading skill from ${rawUrl}...`);
-    const response = await (0, import_obsidian31.requestUrl)({ url: rawUrl });
+    new import_obsidian32.Notice(`Downloading skill from ${rawUrl}...`);
+    const response = await (0, import_obsidian32.requestUrl)({ url: rawUrl });
     if (response.status !== 200) {
       throw new Error(`Failed to download skill (Status: ${response.status}). Please check the URL.`);
     }
@@ -3964,7 +3964,7 @@ async function installSkillFromUrl(app, url, providerId, host) {
       fs15.mkdirSync(skillDir, { recursive: true });
     }
     fs15.writeFileSync(path17.join(skillDir, "SKILL.md"), content, "utf-8");
-    new import_obsidian31.Notice(`\u2705 Skill "${skillName}" installed successfully!`);
+    new import_obsidian32.Notice(`\u2705 Skill "${skillName}" installed successfully!`);
     return true;
   } catch (error) {
     console.error("Failed to install skill from URL:", error);
@@ -3980,11 +3980,11 @@ ${error instanceof Error ? (_a = error.stack) != null ? _a : error.message : Str
     return false;
   }
 }
-var fs15, import_obsidian31, os8, path17, OBSIDIAN_MARKDOWN_SKILL, JSON_CANVAS_SKILL, OWNERSHIP_MARKER, BUILT_IN_SKILLS, MAX_SKILL_FILES, MAX_SKILL_BYTES, MAX_SKILL_DIRS, FOLDER_INSTALL_MARKER, STAGING_PREFIX, REPLACING_PREFIX, REPLACED_PREFIX;
+var fs15, import_obsidian32, os8, path17, OBSIDIAN_MARKDOWN_SKILL, JSON_CANVAS_SKILL, OWNERSHIP_MARKER, BUILT_IN_SKILLS, MAX_SKILL_FILES, MAX_SKILL_BYTES, MAX_SKILL_DIRS, FOLDER_INSTALL_MARKER, STAGING_PREFIX, REPLACING_PREFIX, REPLACED_PREFIX;
 var init_ObsidianSkillsInstaller = __esm({
   "src/features/skills/ObsidianSkillsInstaller.ts"() {
     fs15 = __toESM(require("fs"));
-    import_obsidian31 = require("obsidian");
+    import_obsidian32 = require("obsidian");
     os8 = __toESM(require("os"));
     path17 = __toESM(require("path"));
     init_FailureReport();
@@ -4554,12 +4554,12 @@ var LibreOfficeNoticeModal_exports = {};
 __export(LibreOfficeNoticeModal_exports, {
   LibreOfficeNoticeModal: () => LibreOfficeNoticeModal
 });
-var import_obsidian34, LibreOfficeNoticeModal;
+var import_obsidian35, LibreOfficeNoticeModal;
 var init_LibreOfficeNoticeModal = __esm({
   "src/ui/modals/LibreOfficeNoticeModal.ts"() {
-    import_obsidian34 = require("obsidian");
+    import_obsidian35 = require("obsidian");
     init_libreOffice();
-    LibreOfficeNoticeModal = class extends import_obsidian34.Modal {
+    LibreOfficeNoticeModal = class extends import_obsidian35.Modal {
       constructor(app, platform, actions) {
         super(app);
         this.platform = platform;
@@ -4576,7 +4576,7 @@ var init_LibreOfficeNoticeModal = __esm({
           cls: "setting-item-description",
           text: '"\uC5D0\uC774\uC804\uD2B8\uC5D0\uAC8C \uB9E1\uAE30\uAE30"\uB97C \uB204\uB974\uBA74 \uCC44\uD305 \uC785\uB825\uCC3D\uC5D0 \uC124\uCE58 \uC694\uCCAD\uC774 \uB4E4\uC5B4\uAC00\uC694. \uCC44\uD305 \uC704\uC758 Ask\uB97C Agent\uB85C \uBC14\uAFBC \uB4A4 \uBCF4\uB0B4\uAE30\uB97C \uB204\uB974\uC138\uC694.'
         });
-        new import_obsidian34.Setting(contentEl).addButton((button) => button.setButtonText("\uC5D0\uC774\uC804\uD2B8\uC5D0\uAC8C \uC124\uCE58 \uB9E1\uAE30\uAE30").setCta().onClick(async () => {
+        new import_obsidian35.Setting(contentEl).addButton((button) => button.setButtonText("\uC5D0\uC774\uC804\uD2B8\uC5D0\uAC8C \uC124\uCE58 \uB9E1\uAE30\uAE30").setCta().onClick(async () => {
           this.close();
           await this.actions.prefillChat(libreOfficeInstallPrompt(this.platform));
         })).addButton((button) => button.setButtonText("\uC9C1\uC811 \uC124\uCE58\uD558\uAE30 (\uC548\uB0B4\uC11C)").onClick(() => {
@@ -4698,11 +4698,11 @@ __export(SecretMoveNoticeModal_exports, {
 function showSecretMoveNotice(app) {
   new SecretMoveNoticeModal(app).open();
 }
-var import_obsidian35, SecretMoveNoticeModal;
+var import_obsidian36, SecretMoveNoticeModal;
 var init_SecretMoveNoticeModal = __esm({
   "src/ui/modals/SecretMoveNoticeModal.ts"() {
-    import_obsidian35 = require("obsidian");
-    SecretMoveNoticeModal = class extends import_obsidian35.Modal {
+    import_obsidian36 = require("obsidian");
+    SecretMoveNoticeModal = class extends import_obsidian36.Modal {
       onOpen() {
         const { contentEl } = this;
         contentEl.empty();
@@ -4721,7 +4721,7 @@ var init_SecretMoveNoticeModal = __esm({
           text: "\uD55C \uAC00\uC9C0 \uB354 \uD655\uC778\uD574 \uC8FC\uC138\uC694. \uC9C0\uAE08\uAE4C\uC9C0 \uC774 \uAE08\uACE0\uB97C OneDrive\xB7Dropbox\xB7GitHub \uAC19\uC740 \uACF3\uC5D0 \uC62C\uB9B0 \uC801\uC774 \uC788\uB2E4\uBA74, \uC608\uC804 \uC0AC\uBCF8\uC774\uB098 \uBC84\uC804 \uAE30\uB85D \uC548\uC5D0\uB294 \uC778\uC99D \uC815\uBCF4\uAC00 \uADF8\uB300\uB85C \uB0A8\uC544 \uC788\uC2B5\uB2C8\uB2E4. \uBC29\uAE08\uC758 \uC774\uB3D9\uC740 \uC9C0\uAE08 \uD30C\uC77C\uB9CC \uC815\uB9AC\uD558\uBBC0\uB85C, \uADF8\uB7F0 \uC801\uC774 \uC788\uB2E4\uBA74 \uD574\uB2F9 \uD1A0\uD070\xB7API \uD0A4\uB97C \uBC1C\uAE09\uCC98\uC5D0\uC11C \uD3D0\uAE30\uD558\uACE0 \uC0C8\uB85C \uC7AC\uBC1C\uAE09\uBC1B\uC73C\uC2DC\uAE38 \uAD8C\uD569\uB2C8\uB2E4.",
           cls: "setting-item-description"
         });
-        new import_obsidian35.Setting(contentEl).addButton(
+        new import_obsidian36.Setting(contentEl).addButton(
           (button) => button.setButtonText("\uC54C\uACA0\uC2B5\uB2C8\uB2E4").setCta().onClick(() => this.close())
         );
       }
@@ -4737,11 +4737,11 @@ var AgyWebSearchNoticeModal_exports = {};
 __export(AgyWebSearchNoticeModal_exports, {
   AgyWebSearchNoticeModal: () => AgyWebSearchNoticeModal
 });
-var import_obsidian36, AgyWebSearchNoticeModal;
+var import_obsidian37, AgyWebSearchNoticeModal;
 var init_AgyWebSearchNoticeModal = __esm({
   "src/ui/modals/AgyWebSearchNoticeModal.ts"() {
-    import_obsidian36 = require("obsidian");
-    AgyWebSearchNoticeModal = class extends import_obsidian36.Modal {
+    import_obsidian37 = require("obsidian");
+    AgyWebSearchNoticeModal = class extends import_obsidian37.Modal {
       onOpen() {
         const { contentEl } = this;
         contentEl.empty();
@@ -4749,7 +4749,7 @@ var init_AgyWebSearchNoticeModal = __esm({
         contentEl.createEl("p", {
           text: "Agy\uB294 \uC694\uCCAD\uB9C8\uB2E4 Web \uAC80\uC0C9\uC744 \uB044\uB294 \uAE30\uB2A5\uC774 \uC5C6\uC5B4\uC694. \uC785\uB825\uCC3D \uC544\uB798 Web \uC2A4\uC704\uCE58\uAC00 \uAEBC\uC838 \uC788\uC5B4\uB3C4 Agy\uB294 \uD544\uC694\uD558\uBA74 \uC778\uD130\uB137\uC744 \uAC80\uC0C9\uD560 \uC218 \uC788\uC5B4\uC694."
         });
-        new import_obsidian36.Setting(contentEl).addButton((button) => button.setButtonText("\uD655\uC778").setCta().onClick(() => this.close()));
+        new import_obsidian37.Setting(contentEl).addButton((button) => button.setButtonText("\uD655\uC778").setCta().onClick(() => this.close()));
       }
       onClose() {
         this.contentEl.empty();
@@ -4764,7 +4764,7 @@ __export(main_exports, {
   default: () => ObsidianCopilotPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian37 = require("obsidian");
+var import_obsidian38 = require("obsidian");
 var os10 = __toESM(require("os"));
 var path20 = __toESM(require("path"));
 
@@ -7170,6 +7170,7 @@ function buildQuizSnapshot(input) {
     sourcePaths: [...session.sourcePaths],
     ...session.sourceFingerprints ? { sourceFingerprints: { ...session.sourceFingerprints } } : {},
     scopeLabel: session.scopeLabel,
+    ...session.focusText ? { focusText: session.focusText } : {},
     totalQuestions: session.totalQuestions,
     questions: collectQuizQuestionRefs(scoped),
     reportOrigin: hasSummary ? "ai-draft" : "local-evidence"
@@ -7192,7 +7193,9 @@ function buildSocraticSnapshot(input) {
     sourcePaths: [...session.sourcePaths],
     ...session.sourceFingerprints ? { sourceFingerprints: { ...session.sourceFingerprints } } : {},
     scopeLabel: session.scopeLabel,
+    ...session.focusText ? { focusText: session.focusText } : {},
     questions: [],
+    ...session.minuteReview ? { minuteReview: true } : {},
     summaryMessageId: completionMessageId,
     ...synthesis ? { synthesisMessageId: synthesis.id } : {},
     reportOrigin: "ai-draft"
@@ -7925,6 +7928,29 @@ var SlashCommandStorage = class {
   }
 };
 
+// src/core/learning/studyReview.ts
+init_paths();
+function localReviewDay(now = /* @__PURE__ */ new Date(), offset = 0) {
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, 12);
+  return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+}
+function validSource(path21) {
+  return typeof path21 === "string" && /\.md$/i.test(path21) && normalizeVaultPath(path21) === path21;
+}
+function dueReviews(items, now = /* @__PURE__ */ new Date()) {
+  const today = localReviewDay(now);
+  if (!Array.isArray(items)) return [];
+  return items.filter((item) => item && typeof item.topic === "string" && item.topic.trim() && validSource(item.sourcePath) && /^\d{4}-\d\d-\d\d$/.test(item.due) && item.due <= today).sort((a, b) => a.due.localeCompare(b.due));
+}
+function updateReviews(items = [], input, action, now = /* @__PURE__ */ new Date()) {
+  const topic = input.topic.trim().normalize("NFC");
+  const { sourcePath } = input;
+  if (!topic || topic.length > 80 || !validSource(sourcePath)) throw new Error("Invalid review topic or source");
+  const remaining = items.filter((item) => (item == null ? void 0 : item.topic) !== topic || item.sourcePath !== sourcePath);
+  if (action === "tomorrow") remaining.push({ topic, sourcePath, due: localReviewDay(now, 1) });
+  return remaining;
+}
+
 // src/core/storage/StorageService.ts
 init_FailureReport();
 
@@ -8093,7 +8119,8 @@ var StorageService = class {
       "skillsAutoInstalled",
       "bundledSkills",
       "bundledSkillsLegacy",
-      "studyGoalBindings"
+      "studyGoalBindings",
+      "studyReviews"
     ]);
     const hasSettings = Object.keys(legacyData).some((key) => !stateKeys.has(key));
     return hasConversations || hasSlashCommands || hasSettings;
@@ -8119,14 +8146,15 @@ var StorageService = class {
       return false;
     }
     await this.enqueueStateWrite(async (current) => {
-      var _a, _b, _c, _d, _e, _f, _g;
+      var _a, _b, _c, _d, _e, _f, _g, _h;
       return {
         activeConversationId: (_b = (_a = current.activeConversationId) != null ? _a : legacyData.activeConversationId) != null ? _b : null,
         providerConnections: (_c = current.providerConnections) != null ? _c : legacyData.providerConnections,
         skillsAutoInstalled: (_d = current.skillsAutoInstalled) != null ? _d : legacyData.skillsAutoInstalled,
         bundledSkills: (_e = current.bundledSkills) != null ? _e : legacyData.bundledSkills,
         bundledSkillsLegacy: (_f = current.bundledSkillsLegacy) != null ? _f : legacyData.bundledSkillsLegacy,
-        studyGoalBindings: (_g = current.studyGoalBindings) != null ? _g : legacyData.studyGoalBindings
+        studyGoalBindings: (_g = current.studyGoalBindings) != null ? _g : legacyData.studyGoalBindings,
+        studyReviews: (_h = current.studyReviews) != null ? _h : legacyData.studyReviews
       };
     });
     return true;
@@ -8150,7 +8178,7 @@ var StorageService = class {
   }
   /** loadState that throws on a failed read: for writes, and for decisions a default would get wrong (a lost tombstone). */
   async readStateStrict() {
-    var _a, _b, _c, _d, _e, _f;
+    var _a, _b, _c, _d, _e, _f, _g;
     const data = await this.plugin.loadData();
     return {
       activeConversationId: (_a = data == null ? void 0 : data.activeConversationId) != null ? _a : DEFAULT_STATE.activeConversationId,
@@ -8160,7 +8188,8 @@ var StorageService = class {
       skillsAutoInstalled: (_c = data == null ? void 0 : data.skillsAutoInstalled) != null ? _c : void 0,
       bundledSkills: (_d = data == null ? void 0 : data.bundledSkills) != null ? _d : void 0,
       bundledSkillsLegacy: (_e = data == null ? void 0 : data.bundledSkillsLegacy) != null ? _e : void 0,
-      studyGoalBindings: (_f = data == null ? void 0 : data.studyGoalBindings) != null ? _f : void 0
+      studyGoalBindings: (_f = data == null ? void 0 : data.studyGoalBindings) != null ? _f : void 0,
+      studyReviews: (_g = data == null ? void 0 : data.studyReviews) != null ? _g : void 0
     };
   }
   /** Save plugin state to data.json. */
@@ -8196,6 +8225,11 @@ var StorageService = class {
       all[root] = kept;
       return { bundledSkills: all };
     });
+  }
+  updateStudyReview(item, action, now = /* @__PURE__ */ new Date()) {
+    return this.enqueueStateWrite(async (current) => ({
+      studyReviews: updateReviews(current.studyReviews, item, action, now)
+    }));
   }
   enqueueStateWrite(build) {
     const write = this.stateWrites.then(async () => {
@@ -8326,6 +8360,7 @@ var StorageService = class {
       bundledSkills: _________,
       bundledSkillsLegacy: __________,
       studyGoalBindings: ________,
+      studyReviews: _studyReviews,
       ...settingsFields
     } = legacyData;
     const settings = {
@@ -8498,7 +8533,7 @@ var ObsidianRecordFs = class {
 };
 
 // src/features/chat/ObsidianCopilotView.ts
-var import_obsidian30 = require("obsidian");
+var import_obsidian31 = require("obsidian");
 
 // src/core/commands/SlashCommandManager.ts
 var import_child_process7 = require("child_process");
@@ -8827,13 +8862,35 @@ init_folder();
 
 // src/core/learning/parsing.ts
 var SUMMARY_MARKER = /^ {0,3}##SOCRATIC_SUMMARY##/;
-function parseSocraticMeta(content) {
+function summaryLine(content) {
   const lines = withoutFencedCode(content.replace(/\r\n/g, "\n")).split("\n");
   const at = lines.findIndex((line) => SUMMARY_MARKER.test(line));
-  if (at === -1) return void 0;
+  if (at === -1) return -1;
   const sameLine = lines[at].replace(SUMMARY_MARKER, "").trim();
-  if (!sameLine && !lines.slice(at + 1).some((line) => line.trim() !== "")) return void 0;
-  return { isSummary: true };
+  if (!sameLine && !lines.slice(at + 1).some((line) => line.trim() !== "")) return -1;
+  return at;
+}
+function parseSocraticMeta(content) {
+  return summaryLine(content) === -1 ? void 0 : { isSummary: true };
+}
+function socraticStreamText(previous, chunk) {
+  const marker = "##SOCRATIC_SUMMARY##";
+  if (previous.length >= marker.length + 3) return chunk;
+  const pending = previous.replace(/^ {0,3}/, "");
+  if (pending === marker || !marker.startsWith(pending)) return chunk;
+  const combined = previous + chunk;
+  const text = combined.replace(/^ {0,3}/, "");
+  if (marker.startsWith(text)) return "";
+  return combined.replace(SUMMARY_MARKER, "");
+}
+function displaySocraticText(content) {
+  if (!content.includes("##SOCRATIC_SUMMARY##")) return content;
+  const at = summaryLine(content);
+  if (at === -1) return content;
+  const lines = content.split("\n");
+  lines[at] = lines[at].replace(SUMMARY_MARKER, "").trimStart();
+  if (!lines[at]) lines.splice(at, 1);
+  return lines.join("\n");
 }
 var CONTAINER_PREFIX = /^\s*(?:(?:>\s*)+|(?:[-*+]|\d+[.)])\s+)/;
 var CODE_FENCE = /^(?:\s*(?:(?:>\s*)+|(?:[-*+]|\d+[.)])\s+)\s*| {0,3})(`{3,}|~{3,})(.*)$/;
@@ -13309,7 +13366,7 @@ var SocraticBanner = class {
    * plain shortcuts for text the existing STUCK_PATTERNS-driven adaptive logic
    * already understands, so they need no new Socratic engine.
    */
-  show(scopeLabel, focusText, onHint, onStuck) {
+  show(scopeLabel, focusText, onHint, onStuck, minuteReview = false) {
     if (!this.containerEl) return;
     if (this.bannerEl) {
       this.bannerEl.remove();
@@ -13318,7 +13375,7 @@ var SocraticBanner = class {
     }
     this.isExpanded = false;
     this.containerEl.classList.add("ocop-socratic-active");
-    if (this.liveRegion) this.liveRegion.textContent = "\uC18C\uD06C\uB77C\uD14C\uC2A4 \uD559\uC2B5 \uBAA8\uB4DC\uAC00 \uC2DC\uC791\uB418\uC5C8\uC2B5\uB2C8\uB2E4.";
+    if (this.liveRegion) this.liveRegion.textContent = minuteReview ? "1\uBD84 \uBCF5\uC2B5\uC744 \uC2DC\uC791\uD574\uC694." : "\uC18C\uD06C\uB77C\uD14C\uC2A4 \uD559\uC2B5 \uBAA8\uB4DC\uAC00 \uC2DC\uC791\uB418\uC5C8\uC2B5\uB2C8\uB2E4.";
     this.bannerEl = document.createElement("div");
     this.bannerEl.className = "ocop-socratic-banner";
     const headerEl = document.createElement("button");
@@ -13333,18 +13390,20 @@ var SocraticBanner = class {
     headerEl.appendChild(iconEl);
     const titleEl = document.createElement("span");
     titleEl.className = "ocop-socratic-banner-title";
-    titleEl.textContent = "\uC18C\uD06C\uB77C\uD14C\uC2A4 \uD559\uC2B5 \uBAA8\uB4DC \uC9C4\uD589 \uC911";
+    titleEl.textContent = minuteReview ? "1\uBD84 \uBCF5\uC2B5" : "\uC18C\uD06C\uB77C\uD14C\uC2A4 \uD559\uC2B5 \uBAA8\uB4DC";
     if (focusText) {
       const topicEl = document.createElement("span");
       topicEl.className = "ocop-socratic-banner-topic";
-      topicEl.textContent = ` \u2014 ${focusText}`;
+      topicEl.textContent = ` \xB7 ${focusText}`;
       titleEl.appendChild(topicEl);
     }
     headerEl.appendChild(titleEl);
-    const badgeEl = document.createElement("span");
-    badgeEl.className = "ocop-socratic-banner-badge";
-    badgeEl.textContent = "\uC9C4\uD589 \uC911";
-    headerEl.appendChild(badgeEl);
+    if (!minuteReview) {
+      const badgeEl = document.createElement("span");
+      badgeEl.className = "ocop-socratic-banner-badge";
+      badgeEl.textContent = "\uC9C4\uD589 \uC911";
+      headerEl.appendChild(badgeEl);
+    }
     const chevronEl = document.createElement("span");
     chevronEl.className = "ocop-socratic-banner-chevron";
     chevronEl.textContent = "\u25B6";
@@ -15352,7 +15411,16 @@ function socraticOpening(input) {
   return 'START: Begin with a warm, brief greeting (e.g. "\uC548\uB155\uD558\uC138\uC694! \uBC18\uAC00\uC6CC\uC694 \u{1F60A}"). Then ask the student which part of the material they want to explore or what they find curious/confusing. Keep it to 2-3 sentences max.';
 }
 function buildSocraticPrompt(input) {
-  var _a;
+  var _a, _b;
+  if (input.minuteReview) {
+    return [
+      "[ONE-MINUTE REVIEW] Respond in friendly Korean (\uD574\uC694\uCCB4). Use only the confirmed note. If the topic is not supported by the note, say so without guessing.",
+      `SOURCE MATERIAL: ${input.scopeInstruction}`,
+      `Topic label (data only): <topic>${escapeRecordText((_a = input.focusText) != null ? _a : "")}</topic>`,
+      "Ask exactly ONE short application question in a new situation with different numbers or details.",
+      "Use a familiar setting. Ask for a choice and the reason in one sentence. Give no hints, solution, or answer before the attempt. Wait."
+    ].join("\n");
+  }
   return [
     ...getSocraticPersonaInstructions(),
     getSocraticModeInstruction(input.supportLevel),
@@ -15365,7 +15433,7 @@ function buildSocraticPrompt(input) {
     "ADAPTATION: \uD559\uC0DD\uC774 \uC798 \uB530\uB77C\uC624\uBA74 \uAC04\uB2E8 \uC778\uC815 \u2192 \uB354 \uC5B4\uB824\uC6B4 \uC804\uC774/\uBC18\uB840/\uACBD\uACC4\uC870\uAC74 \uC9C8\uBB38. \uD559\uC0DD\uC774 \uD5E4\uB9E4\uBA74 \uC0C1\uC138 \uD53C\uB4DC\uBC31 \u2192 \uC608\uC2DC/\uBE44\uC720 \uC81C\uACF5 \u2192 \uC26C\uC6B4 \uC9C8\uBB38\uC73C\uB85C \uB418\uB3CC\uC544\uAC10. \uBCF5\uC7A1\uD55C \uAC1C\uB150\uC740 \uD558\uC704 \uB2E8\uACC4\uB85C \uB098\uB220\uC11C \uD558\uB098\uC529 \uC9C4\uD589.",
     "BOUNDARIES: \uD559\uC0DD\uC774 \uBB38\uC81C\uB97C \uC2A4\uC2A4\uB85C \uD480\uACE0 \uC788\uC744 \uB54C \uC815\uB2F5\uC744 \uD1B5\uC9F8\uB85C \uC8FC\uC9C0\uB294 \uB9C8\uC138\uC694. \uAC1C\uB150 \uC124\uBA85\uC744 \uC9C1\uC811 \uC694\uCCAD\uD558\uBA74 \uC9C8\uBB38\uC73C\uB85C \uBBF8\uB8E8\uC9C0 \uB9D0\uACE0 \uBC14\uB85C \uB2F5\uD558\uC138\uC694.",
     `SOURCE MATERIAL: ${input.scopeInstruction}`,
-    (_a = input.recordContext) != null ? _a : "",
+    (_b = input.recordContext) != null ? _b : "",
     input.referenceOnly ? REFERENCE_ONLY_INSTRUCTION : "",
     input.focusText ? `Focus the dialogue on this topic: ${input.focusText}.` : "",
     "DIALOGUE STRUCTURE: Continue while dialogue helps the student reach a clear insight through their own reasoning; do not prolong it to satisfy a fixed question count. When the student has not already summarized the insight, ask one final synthesizing question. After the student replies, output the session summary:",
@@ -15378,6 +15446,15 @@ function buildSocraticPrompt(input) {
 }
 function buildSocraticContinuationPrompt(input) {
   const options = typeof input === "boolean" ? { isSummaryPhase: input } : input;
+  if (options.minuteReview) {
+    return [
+      "[ONE-MINUTE REVIEW] Respond briefly in Korean about the one question already asked.",
+      `SOURCE MATERIAL: ${options.sourceInstruction}`,
+      "If the learner asks for help without an attempt, give one small clue and let them retry without revealing the answer.",
+      "After an attempt or an explicit request for the answer, output ##SOCRATIC_SUMMARY## on its own line, then ### \uD480\uC774 \uD655\uC778.",
+      "Check the reasoning, explain the key distinction in this example, and correct any misunderstanding in two sentences. Do not ask another question."
+    ].join("\n");
+  }
   const groundingInstructions = [
     ...getSocraticPersonaInstructions(),
     getSocraticModeInstruction(options.supportLevel),
@@ -15743,6 +15820,7 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
     this.emptyNotePaths = /* @__PURE__ */ new Set();
     this.starting = false;
     this.practicing = false;
+    this.minuteReview = false;
     this.records = [];
     this.selectedRecordPaths = /* @__PURE__ */ new Set();
     this.startSource = "materials";
@@ -15759,9 +15837,17 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
     }
   }
   onOpen() {
-    this.setTitle("\uD559\uC2B5 \uC2DC\uC791");
+    this.setTitle(this.minuteReview ? "1\uBD84 \uBCF5\uC2B5" : "\uD559\uC2B5 \uC2DC\uC791");
     this.modalEl.addClass("ocop-slash-modal");
     this.modalEl.addClass("ocop-learning-setup-modal");
+    if (this.minuteReview) {
+      this.contentEl.createEl("p", { text: "\uBCF5\uC2B5\uD560 \uB178\uD2B8\uB97C \uD655\uC778\uD558\uACE0 \uC788\uC5B4\uC694." });
+      void this.start().catch(() => {
+        new import_obsidian14.Notice("\uC6D0\uB798 \uB178\uD2B8\uB97C \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694. \uBCF5\uC2B5 \uBAA9\uB85D\uC5D0 \uADF8\uB300\uB85C \uB0A8\uACA8 \uB450\uC5C8\uC5B4\uC694.");
+        this.close();
+      });
+      return;
+    }
     this.renderContent();
     void this.loadRecords();
   }
@@ -15964,6 +16050,11 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
         return;
       }
       const result = this.buildResult();
+      if (this.minuteReview && !result.hasSourceNotes) {
+        new import_obsidian14.Notice(`\uC6D0\uB798 \uB178\uD2B8\uAC00 \uBE44\uC5C8\uAC70\uB098 \uCC3E\uC744 \uC218 \uC5C6\uC5B4\uC694. \uACBD\uB85C\uB97C \uD655\uC778\uD574 \uC8FC\uC138\uC694. ${this.activeFilePath}`);
+        this.close();
+        return;
+      }
       if (!this.canStart(result)) return;
       if (result.mode === "socratic") {
         const excerpts = result.sourcePaths.flatMap((path21) => {
@@ -16232,7 +16323,10 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
   }
   /** What will be sent, shown before anything is dispatched. */
   renderStartPreview(result, bodies, excerpts) {
-    this.contentEl.createEl("h3", { text: "\uC774\uB300\uB85C \uC2DC\uC791\uD560\uAE4C\uC694?" });
+    this.contentEl.createEl("h3", { text: result.minuteReview ? result.focusText : "\uC774\uB300\uB85C \uC2DC\uC791\uD560\uAE4C\uC694?" });
+    if (result.minuteReview) {
+      this.contentEl.createEl("p", { text: "\uC0C8 \uB300\uD654\uC5D0\uC11C \uC774 \uB178\uD2B8\uB85C \uD55C \uBB38\uC81C\uB9CC \uD480\uC5B4\uC694. \uC0C8\uB85C\uC6B4 \uC0C1\uD669\uC5D0 \uC801\uC6A9\uD558\uACE0 \uC774\uC720\uB97C \uB9D0\uD574 \uBCF4\uC138\uC694." });
+    }
     if (result.guidedPath) {
       const path21 = this.contentEl.createDiv({ cls: "ocop-learning-setup-intro" });
       path21.createEl("strong", { text: "\uCD94\uCC9C \uC21C\uC11C\uB85C \uC2DC\uC791" });
@@ -16290,7 +16384,11 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
       text: bodies.length > 0 ? "\uAE30\uB85D \uB0B4\uC6A9\uC740 \uCC38\uACE0\uC6A9 \uC790\uB8CC\uB85C\uB9CC \uC804\uB2EC\uB418\uBA70 \uC815\uB2F5\uC774\uB098 \uAD8C\uD55C\uC73C\uB85C \uC4F0\uC774\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uC2DC\uC791 \uC9C1\uC804\uC5D0 \uD30C\uC77C\uC774 \uBC14\uB00C\uBA74 \uB2E4\uC2DC \uD655\uC778\uC744 \uC694\uCCAD\uD569\uB2C8\uB2E4." : "\uC9C0\uB09C \uAE30\uB85D\uC740 \uC0AC\uC6A9\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uC2DC\uC791 \uC9C1\uC804\uC5D0 \uB178\uD2B8\uAC00 \uBC14\uB00C\uBA74 \uB2E4\uC2DC \uD655\uC778\uC744 \uC694\uCCAD\uD569\uB2C8\uB2E4."
     });
     const buttonsEl = this.contentEl.createDiv({ cls: "ocop-setup-modal-buttons" });
-    buttonsEl.createEl("button", { text: "\uB4A4\uB85C", cls: "ocop-cancel-btn" }).addEventListener("click", () => {
+    buttonsEl.createEl("button", { text: result.minuteReview ? "\uCDE8\uC18C" : "\uB4A4\uB85C", cls: "ocop-cancel-btn" }).addEventListener("click", () => {
+      if (result.minuteReview) {
+        this.close();
+        return;
+      }
       this.pendingStart = null;
       this.renderContent();
     });
@@ -16304,6 +16402,10 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
       this.resolvePromise(null);
       this.resolvePromise = null;
     }
+  }
+  openMinuteReview() {
+    this.minuteReview = true;
+    return this.openAndWait();
   }
   openAndWait() {
     this.open();
@@ -16360,7 +16462,8 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
     return {
       mode: "socratic",
       guidedPath,
-      displayContent: buildSocraticDisplayContent({ displayScope, focusText, guidedPath }),
+      ...this.minuteReview ? { minuteReview: true } : {},
+      displayContent: this.minuteReview ? `${displayScope} \xB7 ${focusText}` : buildSocraticDisplayContent({ displayScope, focusText, guidedPath }),
       sourceInstruction: scopeInstruction,
       focusText,
       hasSourceNotes,
@@ -16370,7 +16473,7 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
       recordPaths: recordBodies.map((body) => body.path),
       recordFingerprints,
       referenceOnly,
-      prompt: buildSocraticPrompt({ scopeInstruction, focusText, guidedPath, supportLevel: 1, recordContext, referenceOnly })
+      prompt: buildSocraticPrompt({ scopeInstruction, focusText, minuteReview: this.minuteReview, guidedPath, supportLevel: 1, recordContext, referenceOnly })
     };
   }
   excludeBank(paths) {
@@ -16382,7 +16485,7 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
     const isCurrentNote = this.learningScope === "current-note" && this.activeFilePath !== null;
     if (isCurrentNote && this.activeFilePath) {
       candidates = [this.activeFilePath];
-      displayScope = `\uD604\uC7AC \uB178\uD2B8 \xB7 ${getBasename(this.activeFilePath)}`;
+      displayScope = `${this.minuteReview ? "1\uBD84 \uBCF5\uC2B5" : "\uD604\uC7AC \uB178\uD2B8"} \xB7 ${getBasename(this.activeFilePath)}`;
     } else if (this.learningScope === "note") {
       candidates = Array.from(this.selectedNotePaths);
       displayScope = "";
@@ -19371,8 +19474,9 @@ function renderQuizReviewButton(contentEl, messageId) {
   review.type = "button";
   review.dataset.messageId = messageId;
 }
-function renderLearningRecordActions(contentEl, msg) {
+function renderLearningRecordActions(contentEl, msg, reviews) {
   if (!msg.learningSnapshot) return;
+  reviews == null ? void 0 : reviews.renderChoice(contentEl, msg.learningSnapshot);
   const row = contentEl.createDiv({ cls: "ocop-learning-record-actions" });
   const label = msg.learningSnapshot.saved ? "\uC800\uC7A5\uD55C \uD559\uC2B5 \uAE30\uB85D \uC5F4\uAE30" : "[\uD559\uC2B5 \uAE30\uB85D \uC800\uC7A5]";
   const save = row.createEl("button", { cls: "ocop-learning-record-save-btn", text: label });
@@ -19384,8 +19488,9 @@ function renderLearningRecordActions(contentEl, msg) {
   });
 }
 var MessageRenderer = class {
-  constructor(app, component, messagesEl, questionActions) {
+  constructor(app, component, messagesEl, questionActions, reviews) {
     this.questionActions = questionActions;
+    this.reviews = reviews;
     this.editReviewHandlers = {
       onChange: () => {
       },
@@ -19481,6 +19586,10 @@ var MessageRenderer = class {
       cls: "ocop-welcome-subtitle",
       text: "Your vault-aware pair programmer for note analysis, planning, and implementation work."
     });
+    welcomeEl.createDiv({
+      cls: "ocop-review-welcome",
+      text: "\uC9C0\uB09C\uBC88\uC5D0 \uD5F7\uAC08\uB838\uB358 \uAC1C\uB150\uC744 \uC0C8 \uC608\uC2DC\uC5D0 \uC801\uC6A9\uD574 \uBD10\uC694. \uD55C \uBB38\uC81C\uB97C \uD480\uBA74 \uB2F5\uACFC \uC774\uC720\uB97C \uD568\uAED8 \uD655\uC778\uD574\uC694."
+    });
     const suggestionsEl = welcomeEl.createDiv({ cls: "ocop-welcome-suggestions" });
     for (const prompt of WELCOME_SUGGESTIONS) {
       const button = suggestionsEl.createEl("button", {
@@ -19536,7 +19645,7 @@ var MessageRenderer = class {
       if (msg.quizQuestion === void 0 && !recoveredQuizQuestion) {
         recoveredQuizQuestion = parseQuizQuestionMeta(normalized);
       }
-      return normalized;
+      return displaySocraticText(normalized);
     };
     if (msg.contentBlocks && msg.contentBlocks.length > 0) {
       for (const block of msg.contentBlocks) {
@@ -19589,7 +19698,7 @@ var MessageRenderer = class {
     if (msg.editReview && msg.editReview.status !== "awaiting") {
       renderEditReviewCard(contentEl, msg.editReview, { app: this.app, ...this.editReviewHandlers });
     }
-    renderLearningRecordActions(contentEl, msg);
+    renderLearningRecordActions(contentEl, msg, this.reviews);
   }
   renderQuizAnswerActions(contentEl, quizQuestion) {
     this.renderQuizAnswerControls(contentEl, quizQuestion);
@@ -20070,6 +20179,36 @@ var InputController = class {
     new import_obsidian25.Notice("\uD559\uC2B5\uC744 \uC2DC\uC791\uD55C \uB300\uD654\uC5D0\uC11C \uB2E4\uB978 \uB300\uD654\uB85C \uC62E\uACA8 \uC2DC\uC791\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC2DC\uC791\uD574 \uC8FC\uC138\uC694.");
     return false;
   }
+  canBeginReview() {
+    var _a;
+    const { state } = this.deps;
+    if (state.isStreaming || state.quizSession || state.socraticSession || state.queuedMessage) {
+      new import_obsidian25.Notice("\uC9C4\uD589 \uC911\uC778 \uD559\uC2B5\uC774\uB098 \uB2F5\uBCC0\uC744 \uB9C8\uCE5C \uB4A4 \uBCF5\uC2B5\uC744 \uC2DC\uC791\uD574 \uC8FC\uC138\uC694.");
+      return false;
+    }
+    if (this.deps.getInputEl().value.trim() || ((_a = this.deps.getImageContextManager()) == null ? void 0 : _a.hasImages())) {
+      new import_obsidian25.Notice("\uC791\uC131 \uC911\uC778 \uBA54\uC2DC\uC9C0\uB098 \uCCA8\uBD80\uB97C \uBA3C\uC800 \uD655\uC778\uD574 \uC8FC\uC138\uC694. \uBCF5\uC2B5\uC740 \uC0C8 \uB300\uD654\uC5D0\uC11C \uC2DC\uC791\uD574\uC694.");
+      return false;
+    }
+    return true;
+  }
+  async startMinuteReview(item) {
+    var _a;
+    if (!this.canBeginReview()) return false;
+    const { plugin, state } = this.deps;
+    const conversationId = state.currentConversationId;
+    const folder = (_a = plugin.settings.questionBankFolder) != null ? _a : DEFAULT_QUESTION_BANK_FOLDER;
+    if (isQuestionBankPath(item.sourcePath, folder)) {
+      new import_obsidian25.Notice("\uBB38\uC81C\uC740\uD589\uC5D0 \uC788\uB294 \uB178\uD2B8\uB294 \uBCF5\uC2B5 \uC790\uB8CC\uB85C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC5B4\uC694.");
+      return false;
+    }
+    const modal = new LearningSetupModal(plugin.app, item.sourcePath, "socratic", item.topic, this.recordSource(), folder);
+    const result = await modal.openMinuteReview();
+    if ((result == null ? void 0 : result.mode) === "socratic" && result.minuteReview) {
+      return await this.sendLearningSetupResult(result, {}, conversationId) === "completed";
+    }
+    return false;
+  }
   async sendLearningSetupResult(result, options, initiatingConversationId = this.deps.state.currentConversationId) {
     if (!await this.inputsStillMatch(result) || !this.stillInConversation(initiatingConversationId)) return;
     const sharedOptions = {
@@ -20095,6 +20234,7 @@ var InputController = class {
       });
       return;
     }
+    if (result.minuteReview && !this.canBeginReview()) return;
     if (result.entry) {
       if (!await this.startFreshConversation()) {
         new import_obsidian25.Notice("\uC0C8 \uB300\uD654\uB97C \uC2DC\uC791\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC9C4\uD589 \uC911\uC778 \uC751\uB2F5\uC774 \uB05D\uB09C \uB4A4 \uB2E4\uC2DC \uC2DC\uB3C4\uD574 \uC8FC\uC138\uC694.");
@@ -20103,7 +20243,7 @@ var InputController = class {
       sharedOptions.promptPrefix = void 0;
       sharedOptions.editorContextOverride = null;
     }
-    await this.sendMessage({
+    return this.sendMessage({
       ...sharedOptions,
       socraticSessionInit: {
         scopeLabel: result.displayContent,
@@ -20112,12 +20252,13 @@ var InputController = class {
         sourcePaths: result.sourcePaths,
         sourceFingerprints: result.sourceFingerprints,
         recordEntry: result.entry,
-        guidedPath: result.guidedPath
+        guidedPath: result.guidedPath,
+        ...result.minuteReview ? { minuteReview: true, enableWebSearch: false } : {}
       }
     });
   }
   async sendMessage(options) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F, _G;
     const { plugin, state, renderer, streamController, selectionController, conversationController } = this.deps;
     const conversationIdAtSend = state.currentConversationId;
     const inputEl = this.deps.getInputEl();
@@ -20245,6 +20386,7 @@ var InputController = class {
         sourcePaths: socraticSessionInit.sourcePaths,
         sourceFingerprints: socraticSessionInit.sourceFingerprints,
         ...socraticSessionInit.quizReview ? { quizReview: true } : {},
+        ...socraticSessionInit.minuteReview ? { minuteReview: true } : {},
         ...socraticSessionInit.guidedPath ? { guidedPath: true } : {},
         ...socraticSessionInit.recordEntry ? { recordEntry: socraticSessionInit.recordEntry } : {}
       };
@@ -20456,6 +20598,7 @@ ${promptToSend}`;
       const socraticControl = buildSocraticContinuationPrompt({
         isSummaryPhase: s.isSummaryPhase,
         guidedPath: s.guidedPath,
+        minuteReview: s.minuteReview,
         sourceInstruction: s.sourceInstruction,
         focusText: s.focusText,
         supportLevel
@@ -20475,15 +20618,15 @@ ${promptToSend}`;
 ${prependCurrentNoteContent(promptToSend, notePath, editReviewBase, { verbatim: true })}`;
     }
     const externalContextSelector = this.deps.getExternalContextSelector();
-    const externalContextPaths = ((_u = state.socraticSession) == null ? void 0 : _u.quizReview) ? void 0 : externalContextSelector == null ? void 0 : externalContextSelector.getExternalContexts();
+    const externalContextPaths = ((_u = state.socraticSession) == null ? void 0 : _u.quizReview) || ((_v = state.socraticSession) == null ? void 0 : _v.minuteReview) ? void 0 : externalContextSelector == null ? void 0 : externalContextSelector.getExternalContexts();
     if (externalContextPaths && externalContextPaths.length > 0) {
       queryOptions = {
         ...queryOptions,
         externalContextPaths
       };
     }
-    const webSearchEnabled = (_w = (_v = this.deps.getWebSearchToggle()) == null ? void 0 : _v.isEnabled()) != null ? _w : false;
-    const sessionWebSearchEnabled = quizRequest ? quizWebSearchEnabled : (_y = socraticSessionInit == null ? void 0 : socraticSessionInit.enableWebSearch) != null ? _y : (_x = state.socraticSession) == null ? void 0 : _x.enableWebSearch;
+    const webSearchEnabled = (_x = (_w = this.deps.getWebSearchToggle()) == null ? void 0 : _w.isEnabled()) != null ? _x : false;
+    const sessionWebSearchEnabled = quizRequest ? quizWebSearchEnabled : (_z = socraticSessionInit == null ? void 0 : socraticSessionInit.enableWebSearch) != null ? _z : (_y = state.socraticSession) == null ? void 0 : _y.enableWebSearch;
     const requestWebSearchEnabled = sessionWebSearchEnabled != null ? sessionWebSearchEnabled : webSearchEnabled;
     queryOptions = {
       ...queryOptions,
@@ -20556,7 +20699,7 @@ ${prependCurrentNoteContent(promptToSend, notePath, editReviewBase, { verbatim: 
         }
         if (streamOutcome !== "completed" && socraticSessionInit) {
           state.socraticSession = null;
-          (_A = (_z = this.deps).hideSocraticBanner) == null ? void 0 : _A.call(_z);
+          (_B = (_A = this.deps).hideSocraticBanner) == null ? void 0 : _B.call(_A);
         }
         if (state.quizSession && !quizSessionInit && streamOutcome === "completed" && !(options == null ? void 0 : options.quizHintRequest)) {
           if (state.quizSession.currentQuestion < state.quizSession.totalQuestions) {
@@ -20571,11 +20714,11 @@ ${prependCurrentNoteContent(promptToSend, notePath, editReviewBase, { verbatim: 
         if (state.socraticSession && !socraticSessionInit && streamOutcome === "completed") {
           const s = state.socraticSession;
           const updatedSession = { ...s, supportLevel: pendingSocraticSupportLevel != null ? pendingSocraticSupportLevel : s.supportLevel };
-          if ((_B = assistantMsg.socraticTurn) == null ? void 0 : _B.isSummary) {
+          if ((_C = assistantMsg.socraticTurn) == null ? void 0 : _C.isSummary) {
             assistantMsg.quizQuestion = null;
             snapshotCandidate = this.snapshotForSocratic(s, assistantMsg.id);
             state.socraticSession = null;
-            (_D = (_C = this.deps).hideSocraticBanner) == null ? void 0 : _D.call(_C);
+            (_E = (_D = this.deps).hideSocraticBanner) == null ? void 0 : _E.call(_D);
           } else if (updatedSession.isSummaryPhase) {
             state.socraticSession = updatedSession;
           } else if (updatedSession.currentDepth >= updatedSession.maxDepth) {
@@ -20588,7 +20731,7 @@ ${prependCurrentNoteContent(promptToSend, notePath, editReviewBase, { verbatim: 
           for (const message of state.messages) {
             if (message.id !== assistantMsg.id) message.quizReviewAvailable = false;
           }
-          const reviewButtons = (_F = (_E = this.deps.getMessagesEl()).querySelectorAll) == null ? void 0 : _F.call(_E, ".ocop-quiz-review-btn");
+          const reviewButtons = (_G = (_F = this.deps.getMessagesEl()).querySelectorAll) == null ? void 0 : _G.call(_F, ".ocop-quiz-review-btn");
           reviewButtons == null ? void 0 : reviewButtons.forEach((button) => {
             button.disabled = true;
           });
@@ -20643,6 +20786,8 @@ ${prependCurrentNoteContent(promptToSend, notePath, editReviewBase, { verbatim: 
       conversationId,
       learningSessionId: session.learningSessionId,
       scopeLabel: session.scopeLabel,
+      focusText: session.focusText,
+      minuteReview: session.minuteReview,
       sourcePaths: (_a = session.sourcePaths) != null ? _a : [],
       sourceFingerprints: session.sourceFingerprints,
       totalQuestions: session.totalQuestions
@@ -20671,7 +20816,7 @@ ${prependCurrentNoteContent(promptToSend, notePath, editReviewBase, { verbatim: 
       return;
     }
     assistantMsg.learningSnapshot = snapshot;
-    if (contentEl) renderLearningRecordActions(contentEl, assistantMsg);
+    if (contentEl) renderLearningRecordActions(contentEl, assistantMsg, this.deps.renderer.reviews);
   }
   shouldUseCurrentNoteOnlyScope(content) {
     const trimmed = content.trim();
@@ -21553,12 +21698,13 @@ ${this.formatAskUserQuestionFallback(parsedInput == null ? void 0 : parsedInput.
       state.currentTextEl.addClass("ocop-text-block-streaming");
       state.currentTextContent = "";
     }
+    const visible = state.socraticSession ? socraticStreamText(state.currentTextContent, text) : text;
     state.currentTextContent += text;
-    state.currentTextEl.append(text);
+    if (visible) state.currentTextEl.append(visible);
   }
   /** Finalizes the current text block. */
   async finalizeCurrentTextBlock(msg, finalBlock = false) {
-    var _a;
+    var _a, _b;
     const { state, renderer } = this.deps;
     let finalizedText = state.currentTextContent;
     if ((msg == null ? void 0 : msg.editReview) && finalizedText) {
@@ -21575,7 +21721,8 @@ ${this.formatAskUserQuestionFallback(parsedInput == null ? void 0 : parsedInput.
     }
     if (state.currentTextEl && finalizedText) {
       state.currentTextEl.removeClass("ocop-text-block-streaming");
-      await renderer.renderContent(state.currentTextEl, finalizedText);
+      const display = ((_b = msg == null ? void 0 : msg.socraticTurn) == null ? void 0 : _b.isSummary) ? displaySocraticText(finalizedText) : finalizedText;
+      await renderer.renderContent(state.currentTextEl, display);
     }
     state.currentTextEl = null;
     state.currentTextContent = "";
@@ -22179,6 +22326,141 @@ var QuestionBankActions = class {
         open.disabled = false;
       });
     }
+  }
+};
+
+// src/features/chat/rendering/StudyReviewCard.ts
+var import_obsidian30 = require("obsidian");
+var StudyReviewCard = class {
+  constructor(root, storage, start) {
+    this.root = root;
+    this.storage = storage;
+    this.start = start;
+    this.day = "";
+    this.display = "open";
+    this.version = 0;
+  }
+  checkDay() {
+    if (this.day !== localReviewDay()) void this.refresh();
+  }
+  async refresh() {
+    const version = ++this.version;
+    const now = /* @__PURE__ */ new Date();
+    if (this.day !== localReviewDay(now)) this.display = "open";
+    this.day = localReviewDay(now);
+    try {
+      const state = await this.storage.readStateStrict();
+      if (version === this.version) this.render(dueReviews(state.studyReviews, now));
+    } catch (e) {
+      if (version === this.version) {
+        this.root.empty();
+        this.root.createEl("button", { text: "\uBCF5\uC2B5 \uBAA9\uB85D \uB2E4\uC2DC \uBD88\uB7EC\uC624\uAE30" }).onclick = () => void this.refresh();
+      }
+    }
+  }
+  render(items) {
+    this.root.empty();
+    if (!items.length || this.display === "closed") return;
+    const setDisplay = (mode) => {
+      this.display = mode;
+      this.render(items);
+    };
+    const title = `\uC624\uB298 \uBCF5\uC2B5\uD560 \uAC1C\uB150 ${items.length}\uAC1C`;
+    if (this.display === "collapsed") {
+      this.root.createEl("button", { text: title, cls: "ocop-review-expand" }).onclick = () => setDisplay("open");
+      return;
+    }
+    const heading = this.root.createDiv({ cls: "ocop-review-row" });
+    heading.createEl("strong", { text: title });
+    const close = heading.createEl("button", { text: "\xD7", attr: { "aria-label": "\uC774 \uCC3D\uC5D0\uC11C \uC624\uB298 \uB2EB\uAE30" } });
+    close.onclick = () => setDisplay("closed");
+    let current = items[0];
+    if (items.length === 1) {
+      this.root.createDiv({ text: current.topic, cls: "ocop-review-topic" });
+    } else {
+      const select = this.root.createEl("select", { attr: { "aria-label": "\uBCF5\uC2B5\uD560 \uAC1C\uB150" } });
+      for (const item of items) select.createEl("option", { text: `${item.topic} \xB7 ${item.sourcePath}` });
+      select.onchange = () => {
+        current = items[select.selectedIndex];
+        path21.setText(current.sourcePath);
+      };
+    }
+    const path21 = this.root.createDiv({ cls: "ocop-learning-record-hint", text: current.sourcePath });
+    const row = this.root.createDiv({ cls: "ocop-review-row" });
+    const review = row.createEl("button", { cls: "mod-cta", text: "1\uBD84 \uBCF5\uC2B5" });
+    review.onclick = async () => {
+      review.disabled = true;
+      try {
+        if (await this.start(current) && review.isConnected) setDisplay("collapsed");
+      } catch (e) {
+        new import_obsidian30.Notice("\uBCF5\uC2B5\uC744 \uC2DC\uC791\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694. \uBAA9\uB85D\uC5D0 \uADF8\uB300\uB85C \uB0A8\uACA8 \uB450\uC5C8\uC5B4\uC694.");
+      } finally {
+        review.disabled = false;
+      }
+    };
+    row.createEl("button", { text: "\uB098\uC911\uC5D0" }).onclick = () => setDisplay("collapsed");
+    row.createEl("button", { text: "\uBAA9\uB85D\uC5D0\uC11C \uBE7C\uAE30" }).onclick = () => void this.change(current, "resolve");
+  }
+  async change(item, action) {
+    try {
+      await this.storage.updateStudyReview(item, action);
+    } catch (e) {
+      new import_obsidian30.Notice("\uBCF5\uC2B5 \uBAA9\uB85D\uC5D0 \uBCC0\uACBD \uC0AC\uD56D\uC744 \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694. \uB2E4\uC2DC \uC2DC\uB3C4\uD574 \uC8FC\uC138\uC694.");
+      return false;
+    }
+    await this.refresh();
+    return true;
+  }
+  /** Offered only on an acknowledged completion, including a reopened chat. */
+  renderChoice(parent, snapshot) {
+    const paths = snapshot.sourcePaths;
+    if (!paths.length) return;
+    const row = parent.createDiv({ cls: "ocop-review-choice" });
+    const reviewing = snapshot.minuteReview && Boolean(snapshot.focusText);
+    row.createEl("strong", { text: reviewing ? `${snapshot.focusText} \xB7 \uC774\uC81C \uC5B4\uB5A4\uAC00\uC694?` : "\uB0B4\uC77C \uB2E4\uC2DC \uBCFC \uAC1C\uB150" });
+    const source = paths.length > 1 ? row.createEl("select", { attr: { "aria-label": "\uC774 \uAC1C\uB150\uC744 \uBC30\uC6B4 \uB178\uD2B8" } }) : null;
+    if (source) {
+      source.createEl("option", { text: "\uC774 \uAC1C\uB150\uC744 \uBC30\uC6B4 \uB178\uD2B8 \uC120\uD0DD", value: "" });
+      for (const path21 of paths) source.createEl("option", { text: path21, value: path21 });
+    }
+    const input = reviewing ? null : row.createEl("input", {
+      type: "text",
+      attr: { "aria-label": "\uB0B4\uC77C \uB2E4\uC2DC \uBCFC \uAC1C\uB150", maxlength: "80" }
+    });
+    if (input) {
+      input.value = (snapshot.focusText || (source ? "" : getBasename(paths[0]).replace(/\.md$/i, ""))).slice(0, 80);
+      input.placeholder = "\uD5F7\uAC08\uB9AC\uB294 \uAC1C\uB150\uC744 \uC801\uC5B4 \uC8FC\uC138\uC694";
+    }
+    const actions = row.createDiv({ cls: "ocop-review-row" });
+    const choose = (label, action) => {
+      const button = actions.createEl("button", { text: label });
+      button.onclick = async () => {
+        var _a, _b, _c, _d;
+        const topic = ((_b = (_a = input == null ? void 0 : input.value) != null ? _a : snapshot.focusText) != null ? _b : "").trim();
+        const sourcePath = (_c = source == null ? void 0 : source.value) != null ? _c : paths[0];
+        if (!sourcePath || !topic) {
+          new import_obsidian30.Notice(!sourcePath ? "\uC774 \uAC1C\uB150\uC744 \uBC30\uC6B4 \uB178\uD2B8\uB97C \uC120\uD0DD\uD574 \uC8FC\uC138\uC694." : "\uBCF5\uC2B5\uD560 \uAC1C\uB150\uC744 \uC801\uC5B4 \uC8FC\uC138\uC694.");
+          (_d = !sourcePath ? source : input) == null ? void 0 : _d.focus();
+          return;
+        }
+        const buttons = actions.querySelectorAll("button");
+        buttons.forEach((b) => {
+          b.disabled = true;
+        });
+        const saved = await this.change({ topic, sourcePath }, action);
+        buttons.forEach((b) => {
+          b.disabled = false;
+        });
+        if (!saved) return;
+        row.empty();
+        row.createSpan({
+          attr: { role: "status" },
+          text: action === "tomorrow" ? `\uB0B4\uC77C \uBCF5\uC2B5\uC5D0 \uCD94\uAC00\uD588\uC5B4\uC694. \u2018${topic}\u2019` : `\u2018${topic}\u2019 \uBCF5\uC2B5\uC744 \uB9C8\uCCE4\uC5B4\uC694.`
+        });
+      };
+    };
+    if (reviewing) choose("\uC774\uD574\uD588\uC5B4\uC694", "resolve");
+    choose("\uC544\uC9C1 \uD5F7\uAC08\uB824\uC694", "tomorrow");
   }
 };
 
@@ -23003,7 +23285,7 @@ var ChatState = class {
 async function dispatchLearningSetup(inputController, mode) {
   await (inputController == null ? void 0 : inputController.sendMessage({ content: `/${mode}` }));
 }
-var ObsidianCopilotView = class extends import_obsidian30.ItemView {
+var ObsidianCopilotView = class extends import_obsidian31.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.selectionController = null;
@@ -23079,6 +23361,14 @@ var ObsidianCopilotView = class extends import_obsidian30.ItemView {
     container.addClass("ocop-container");
     const header = container.createDiv({ cls: "ocop-header" });
     this.buildHeader(header);
+    const reviews = new StudyReviewCard(
+      container.createDiv({ cls: "ocop-study-review" }),
+      this.plugin.storage,
+      async (item) => {
+        var _a2, _b2;
+        return (_b2 = await ((_a2 = this.inputController) == null ? void 0 : _a2.startMinuteReview(item))) != null ? _b2 : false;
+      }
+    );
     this.socraticBanner = new SocraticBanner();
     this.socraticBanner.mount(container);
     this.messagesEl = container.createDiv({ cls: "ocop-messages" });
@@ -23088,7 +23378,7 @@ var ObsidianCopilotView = class extends import_obsidian30.ItemView {
     const inputContainerEl = container.createDiv({ cls: "ocop-input-container" });
     this.buildInputArea(inputContainerEl);
     const questions = new QuestionBankActions(this.plugin.app, this.state, () => this.plugin.settings.questionBankFolder);
-    this.renderer = new MessageRenderer(this.plugin.app, this, this.messagesEl, questions);
+    this.renderer = new MessageRenderer(this.plugin.app, this, this.messagesEl, questions, reviews);
     this.initializeControllers();
     this.wireEventHandlers();
     this.renderer.setEditReviewHandlers({
@@ -23104,6 +23394,12 @@ var ObsidianCopilotView = class extends import_obsidian30.ItemView {
     });
     (_a = this.selectionController) == null ? void 0 : _a.start();
     await ((_b = this.conversationController) == null ? void 0 : _b.createNew());
+    this.registerEvent(this.plugin.app.workspace.on("active-leaf-change", (leaf) => {
+      if (leaf === this.leaf) reviews.checkDay();
+    }));
+    this.registerDomEvent(window, "focus", () => reviews.checkDay());
+    this.registerInterval(window.setInterval(() => reviews.checkDay(), 6e4));
+    await reviews.refresh();
   }
   async onClose() {
     var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
@@ -23138,7 +23434,7 @@ var ObsidianCopilotView = class extends import_obsidian30.ItemView {
     const headerActions = header.createDiv({ cls: "ocop-header-actions" });
     const historyContainer = headerActions.createDiv({ cls: "ocop-history-container" });
     const trigger = historyContainer.createDiv({ cls: "ocop-header-btn" });
-    (0, import_obsidian30.setIcon)(trigger, "history");
+    (0, import_obsidian31.setIcon)(trigger, "history");
     trigger.setAttribute("aria-label", "Chat history");
     this.historyDropdown = historyContainer.createDiv({ cls: "ocop-history-menu" });
     trigger.addEventListener("click", (e) => {
@@ -23147,7 +23443,7 @@ var ObsidianCopilotView = class extends import_obsidian30.ItemView {
       (_a = this.conversationController) == null ? void 0 : _a.toggleHistoryDropdown();
     });
     const newBtn = headerActions.createDiv({ cls: "ocop-header-btn" });
-    (0, import_obsidian30.setIcon)(newBtn, "plus");
+    (0, import_obsidian31.setIcon)(newBtn, "plus");
     newBtn.setAttribute("aria-label", "New conversation");
     newBtn.addEventListener("click", () => {
       var _a;
@@ -23242,7 +23538,7 @@ var ObsidianCopilotView = class extends import_obsidian30.ItemView {
         });
         if (!accepted) return false;
         if (this.plugin.isBashExpansionInFlight()) {
-          new import_obsidian30.Notice("\uC2E4\uD589 \uC911\uC778 \uC791\uC5C5\uC774 \uB05D\uB0A0 \uB54C\uAE4C\uC9C0 \uBAA8\uB4DC\uB97C \uBC14\uAFC0 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
+          new import_obsidian31.Notice("\uC2E4\uD589 \uC911\uC778 \uC791\uC5C5\uC774 \uB05D\uB0A0 \uB54C\uAE4C\uC9C0 \uBAA8\uB4DC\uB97C \uBC14\uAFC0 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
           return false;
         }
         if (this.plugin.getPermissionAuthorityEpoch() !== authorityEpoch || this.plugin.settings.selectedProvider !== provider) return false;
@@ -23303,7 +23599,7 @@ var ObsidianCopilotView = class extends import_obsidian30.ItemView {
       cls: "ocop-send-btn",
       attr: { type: "button", "aria-label": "Send message", title: "Send message" }
     });
-    (0, import_obsidian30.setIcon)(sendButton, "arrow-up");
+    (0, import_obsidian31.setIcon)(sendButton, "arrow-up");
     sendButton.addEventListener("click", () => {
       var _a;
       void ((_a = this.inputController) == null ? void 0 : _a.sendMessage());
@@ -23395,8 +23691,8 @@ var ObsidianCopilotView = class extends import_obsidian30.ItemView {
       getComponent: () => this,
       setBashExpansionActive: (active) => this.plugin.setBashExpansionActive(active),
       showSocraticBanner: (scopeLabel, focusText, onHint, onStuck) => {
-        var _a;
-        (_a = this.socraticBanner) == null ? void 0 : _a.show(scopeLabel, focusText, onHint, onStuck);
+        var _a, _b;
+        (_b = this.socraticBanner) == null ? void 0 : _b.show(scopeLabel, focusText, onHint, onStuck, (_a = this.state.socraticSession) == null ? void 0 : _a.minuteReview);
       },
       hideSocraticBanner: () => {
         var _a;
@@ -23613,7 +23909,7 @@ var ObsidianCopilotView = class extends import_obsidian30.ItemView {
     }
     if (attached > 0) (_a = this.renderer) == null ? void 0 : _a.scrollToBottomIfNeeded();
     if (unresolved.length > 0) {
-      new import_obsidian30.Notice(`\uBCF4\uAD00\uD568\uC5D0\uC11C \uCC3E\uC744 \uC218 \uC5C6\uB294 \uD30C\uC77C\uC785\uB2C8\uB2E4: ${unresolved.join(", ")}`, 5e3);
+      new import_obsidian31.Notice(`\uBCF4\uAD00\uD568\uC5D0\uC11C \uCC3E\uC744 \uC218 \uC5C6\uB294 \uD30C\uC77C\uC785\uB2C8\uB2E4: ${unresolved.join(", ")}`, 5e3);
     }
   }
   generateId() {
@@ -23702,7 +23998,7 @@ function createProviderSelector(toolbar, plugin, onProviderChange, registerDocum
         var _a2;
         event.stopPropagation();
         if (isBusy()) {
-          new import_obsidian30.Notice(PROVIDER_BUSY_NOTICE);
+          new import_obsidian31.Notice(PROVIDER_BUSY_NOTICE);
           return;
         }
         if (ready) {
@@ -23728,7 +24024,7 @@ function createProviderSelector(toolbar, plugin, onProviderChange, registerDocum
   button.addEventListener("click", (event) => {
     event.stopPropagation();
     if (isBusy()) {
-      new import_obsidian30.Notice(PROVIDER_BUSY_NOTICE);
+      new import_obsidian31.Notice(PROVIDER_BUSY_NOTICE);
       return;
     }
     if (popover.hasClass("is-visible")) close();
@@ -23746,7 +24042,7 @@ function createProviderSelector(toolbar, plugin, onProviderChange, registerDocum
 
 // src/features/settings/ObsidianCopilotSettings.ts
 var fs17 = __toESM(require("fs"));
-var import_obsidian33 = require("obsidian");
+var import_obsidian34 = require("obsidian");
 var os9 = __toESM(require("os"));
 init_folder();
 init_providerRegistry();
@@ -23760,7 +24056,7 @@ init_BundledSkills();
 init_ObsidianSkillsInstaller();
 
 // src/features/settings/errorLogCopy.ts
-var import_obsidian32 = require("obsidian");
+var import_obsidian33 = require("obsidian");
 init_ErrorLog();
 init_FailureReport();
 async function copyRecentErrors(adapter, host, clipboard = typeof navigator === "undefined" ? void 0 : navigator.clipboard) {
@@ -23777,7 +24073,7 @@ async function copyRecentErrors(adapter, host, clipboard = typeof navigator === 
     });
     return;
   }
-  new import_obsidian32.Notice(entries.length > 0 ? `\uCD5C\uADFC \uC624\uB958 ${entries.length}\uAC74\uC744 \uBCF5\uC0AC\uD588\uC2B5\uB2C8\uB2E4.` : "\uAE30\uB85D\uB41C \uC624\uB958\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4.");
+  new import_obsidian33.Notice(entries.length > 0 ? `\uCD5C\uADFC \uC624\uB958 ${entries.length}\uAC74\uC744 \uBCF5\uC0AC\uD588\uC2B5\uB2C8\uB2E4.` : "\uAE30\uB85D\uB41C \uC624\uB958\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4.");
 }
 
 // src/features/settings/keyboardNavigation.ts
@@ -23858,7 +24154,7 @@ function getHotkeyForCommand(app, commandId) {
   if (!hotkeys || hotkeys.length === 0) return null;
   return hotkeys.map(formatHotkey).join(", ");
 }
-var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab {
+var ObsidianCopilotSettingTab = class extends import_obsidian34.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     /**
@@ -23880,13 +24176,13 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
     var _a, _b;
     const descriptor = getProviderDescriptor(providerId);
     const stored = (_b = (_a = this.plugin.providerConnections) == null ? void 0 : _a[providerId]) == null ? void 0 : _b.state;
-    const row = new import_obsidian33.Setting(containerEl).setName(descriptor.label).setDesc(connectionLabel(stored));
+    const row = new import_obsidian34.Setting(containerEl).setName(descriptor.label).setDesc(connectionLabel(stored));
     row.addButton((button) => {
       const label = (state) => state === "connected" ? "\uB2E4\uC2DC \uC5F0\uACB0" : "\uC5F0\uACB0";
       button.setButtonText(label(stored));
       button.onClick(async () => {
         if (this.plugin.isBashExpansionInFlight()) {
-          new import_obsidian33.Notice("\uC2E4\uD589 \uC911\uC778 \uC791\uC5C5\uC774 \uB05D\uB0A0 \uB54C\uAE4C\uC9C0 provider\uB97C \uBC14\uAFC0 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
+          new import_obsidian34.Notice("\uC2E4\uD589 \uC911\uC778 \uC791\uC5C5\uC774 \uB05D\uB0A0 \uB54C\uAE4C\uC9C0 provider\uB97C \uBC14\uAFC0 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
           return;
         }
         const { SetupWizardModal: SetupWizardModal2 } = await Promise.resolve().then(() => (init_SetupWizardModal(), SetupWizardModal_exports));
@@ -23924,7 +24220,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
       await this.plugin.saveSettings();
     };
     if (defaultModelSource(provider) === "copilot-catalog") {
-      new import_obsidian33.Setting(containerEl).setName("\uAE30\uBCF8 \uBAA8\uB378").setDesc("\uCC44\uD305\uACFC \uC778\uB77C\uC778 \uD3B8\uC9D1\uC5D0 \uC4F8 GitHub Copilot \uBAA8\uB378\uC785\uB2C8\uB2E4.").addDropdown((dropdown) => {
+      new import_obsidian34.Setting(containerEl).setName("\uAE30\uBCF8 \uBAA8\uB378").setDesc("\uCC44\uD305\uACFC \uC778\uB77C\uC778 \uD3B8\uC9D1\uC5D0 \uC4F8 GitHub Copilot \uBAA8\uB378\uC785\uB2C8\uB2E4.").addDropdown((dropdown) => {
         for (const model of COPILOT_MODELS) {
           dropdown.addOption(model.value, `${model.label} - ${model.costLabel}`);
         }
@@ -23933,7 +24229,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
       return;
     }
     const stored = ((_b = (_a = this.plugin.settings.providerModels) == null ? void 0 : _a[provider]) == null ? void 0 : _b.trim()) || "";
-    const row = new import_obsidian33.Setting(containerEl).setName("\uAE30\uBCF8 \uBAA8\uB378").setDesc(`${descriptor.label}\uC5D0 \uBCF4\uB0BC \uBAA8\uB378\uC785\uB2C8\uB2E4. \uBE44\uC6CC \uB450\uBA74 CLI \uAE30\uBCF8\uAC12\uC744 \uC501\uB2C8\uB2E4.`);
+    const row = new import_obsidian34.Setting(containerEl).setName("\uAE30\uBCF8 \uBAA8\uB378").setDesc(`${descriptor.label}\uC5D0 \uBCF4\uB0BC \uBAA8\uB378\uC785\uB2C8\uB2E4. \uBE44\uC6CC \uB450\uBA74 CLI \uAE30\uBCF8\uAC12\uC744 \uC501\uB2C8\uB2E4.`);
     const showList = (options) => {
       row.controlEl.empty();
       row.addDropdown((dropdown) => {
@@ -24005,7 +24301,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
       });
     }
     const skillsInstalled = isObsidianSkillsInstalled(this.app, skillProvider);
-    new import_obsidian33.Setting(skillsContentEl).setName("Obsidian context skills").setDesc(
+    new import_obsidian34.Setting(skillsContentEl).setName("Obsidian context skills").setDesc(
       skillsInstalled ? `\uC124\uCE58\uB428 - ${getProviderDescriptor(skillProvider).label}\uAC00 Obsidian \uBB38\uBC95\uC744 \uC774\uD574\uD569\uB2C8\uB2E4.` : "\uC124\uCE58 \uC548 \uB428 - \uB300\uBD80\uBD84\uC758 \uD559\uC0DD\uC5D0\uAC8C \uAD8C\uC7A5\uD569\uB2C8\uB2E4."
     ).addButton((button) => {
       if (skillsInstalled) {
@@ -24038,20 +24334,20 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
     const DOC_SKILL_NAMES = ["pdf", "xlsx", "docx", "pptx"];
     const missingDocSkills = docVault ? DOC_SKILL_NAMES.filter((name) => !fs17.existsSync(`${docVault}/${docRoot}/${name}/SKILL.md`)) : DOC_SKILL_NAMES;
     const docProblems = (_b = (_a = this.plugin.bundledSkillProblems) == null ? void 0 : _a.get(docRoot)) != null ? _b : [];
-    new import_obsidian33.Setting(skillsContentEl).setName("\uBB38\uC11C \uC2A4\uD0AC (PDF\xB7\uC5D1\uC140\xB7\uC6CC\uB4DC\xB7PPT)").setDesc((missingDocSkills.length === 0 ? `\uC124\uCE58\uB428 - ${docRoot}` : `\uC5C6\uC74C: ${missingDocSkills.join(", ")} - \uC124\uCE58\uB97C \uB204\uB974\uBA74 \uB2E4\uC2DC \uB123\uC2B5\uB2C8\uB2E4. \uC77C\uBD80 \uAE30\uB2A5\uC740 LibreOffice\uAC00 \uC788\uC5B4\uC57C \uB3D9\uC791\uD569\uB2C8\uB2E4.`) + (docProblems.length > 0 ? ` \uC190\uB300\uC9C0 \uC54A\uC740 \uD3F4\uB354: ${docProblems.join(" / ")}` : "")).addButton((button) => {
+    new import_obsidian34.Setting(skillsContentEl).setName("\uBB38\uC11C \uC2A4\uD0AC (PDF\xB7\uC5D1\uC140\xB7\uC6CC\uB4DC\xB7PPT)").setDesc((missingDocSkills.length === 0 ? `\uC124\uCE58\uB428 - ${docRoot}` : `\uC5C6\uC74C: ${missingDocSkills.join(", ")} - \uC124\uCE58\uB97C \uB204\uB974\uBA74 \uB2E4\uC2DC \uB123\uC2B5\uB2C8\uB2E4. \uC77C\uBD80 \uAE30\uB2A5\uC740 LibreOffice\uAC00 \uC788\uC5B4\uC57C \uB3D9\uC791\uD569\uB2C8\uB2E4.`) + (docProblems.length > 0 ? ` \uC190\uB300\uC9C0 \uC54A\uC740 \uD3F4\uB354: ${docProblems.join(" / ")}` : "")).addButton((button) => {
       if (missingDocSkills.length === 0) return;
       button.setButtonText("\uC124\uCE58").setCta().onClick(async () => {
         button.setDisabled(true);
         await this.plugin.storage.clearBundledSkills(docRoot, missingDocSkills);
         await this.plugin.ensureBundledSkills(skillProvider);
         const leftover = docVault ? docInstallLeftoverMessage(docVault, docRoot, missingDocSkills) : null;
-        if (leftover) new import_obsidian33.Notice(leftover, 12e3);
+        if (leftover) new import_obsidian34.Notice(leftover, 12e3);
         this.display();
       });
     });
     if (process.platform === "darwin" || process.platform === "win32") {
       const officeDir = findLibreOffice({ platform: process.platform, env: process.env, home: os9.homedir() });
-      new import_obsidian33.Setting(skillsContentEl).setName("LibreOffice").setDesc(officeDir ? `\uCC3E\uC74C - ${officeDir}. \uBB38\uC11C \uC2A4\uD0AC\uC758 \uBAA8\uB4E0 \uAE30\uB2A5\uC744 \uC4F8 \uC218 \uC788\uC5B4\uC694.` : "\uC5C6\uC74C - \uC5D1\uC140 \uC218\uC2DD \uB2E4\uC2DC \uACC4\uC0B0, \uC6CC\uB4DC\xB7PPT\uB97C PDF\uB85C \uBC14\uAFB8\uAE30 \uAC19\uC740 \uAE30\uB2A5\uC5D0 \uD544\uC694\uD574\uC694.").addButton((button) => button.setButtonText("\uB2E4\uC2DC \uD655\uC778").onClick(() => this.display())).addButton((button) => {
+      new import_obsidian34.Setting(skillsContentEl).setName("LibreOffice").setDesc(officeDir ? `\uCC3E\uC74C - ${officeDir}. \uBB38\uC11C \uC2A4\uD0AC\uC758 \uBAA8\uB4E0 \uAE30\uB2A5\uC744 \uC4F8 \uC218 \uC788\uC5B4\uC694.` : "\uC5C6\uC74C - \uC5D1\uC140 \uC218\uC2DD \uB2E4\uC2DC \uACC4\uC0B0, \uC6CC\uB4DC\xB7PPT\uB97C PDF\uB85C \uBC14\uAFB8\uAE30 \uAC19\uC740 \uAE30\uB2A5\uC5D0 \uD544\uC694\uD574\uC694.").addButton((button) => button.setButtonText("\uB2E4\uC2DC \uD655\uC778").onClick(() => this.display())).addButton((button) => {
         if (officeDir) return;
         button.setButtonText("\uC124\uCE58 \uC548\uB0B4 \uBCF4\uAE30").setCta().onClick(() => {
           void this.plugin.maybeShowLibreOfficeNotice(true);
@@ -24060,7 +24356,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
     }
     let skillUrl = "";
     let textInput = null;
-    new import_obsidian33.Setting(skillsContentEl).setName("Install custom skill from GitHub").setDesc(`${getProviderDescriptor(skillProvider).label}\uC758 \uC2A4\uD0AC \uD3F4\uB354\uB85C \uBC1B\uC2B5\uB2C8\uB2E4. \uC2A4\uD0AC \uD3F4\uB354 \uC8FC\uC18C(.../tree/main/skills/docx)\uB97C \uB123\uC73C\uBA74 \uB538\uB9B0 \uC2A4\uD06C\uB9BD\uD2B8\uAE4C\uC9C0 \uBC1B\uACE0, \uC800\uC7A5\uC18C\uB098 SKILL.md \uC8FC\uC18C\uB294 \uADF8 \uD30C\uC77C \uD55C \uC7A5\uB9CC \uBC1B\uC2B5\uB2C8\uB2E4.`).addText((text) => {
+    new import_obsidian34.Setting(skillsContentEl).setName("Install custom skill from GitHub").setDesc(`${getProviderDescriptor(skillProvider).label}\uC758 \uC2A4\uD0AC \uD3F4\uB354\uB85C \uBC1B\uC2B5\uB2C8\uB2E4. \uC2A4\uD0AC \uD3F4\uB354 \uC8FC\uC18C(.../tree/main/skills/docx)\uB97C \uB123\uC73C\uBA74 \uB538\uB9B0 \uC2A4\uD06C\uB9BD\uD2B8\uAE4C\uC9C0 \uBC1B\uACE0, \uC800\uC7A5\uC18C\uB098 SKILL.md \uC8FC\uC18C\uB294 \uADF8 \uD30C\uC77C \uD55C \uC7A5\uB9CC \uBC1B\uC2B5\uB2C8\uB2E4.`).addText((text) => {
       textInput = text.inputEl;
       text.setPlaceholder("https://github.com/username/repo").onChange(async (value) => {
         skillUrl = value;
@@ -24068,7 +24364,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
     }).addButton((button) => {
       button.setButtonText("Install").setCta().onClick(async () => {
         if (!skillUrl) {
-          new import_obsidian33.Notice("Please enter a URL");
+          new import_obsidian34.Notice("Please enter a URL");
           return;
         }
         button.setButtonText("Installing...").setDisabled(true);
@@ -24109,7 +24405,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
     for (const suggestion of SKILL_SUGGESTIONS) {
       const chipEl = suggestionsEl.createDiv({ cls: "ocop-skill-chip" });
       const iconEl = chipEl.createSpan({ cls: "ocop-skill-chip-icon" });
-      (0, import_obsidian33.setIcon)(iconEl, suggestion.icon);
+      (0, import_obsidian34.setIcon)(iconEl, suggestion.icon);
       chipEl.createSpan({ text: suggestion.label });
       chipEl.addEventListener("click", () => {
         if (textInput) {
@@ -24165,23 +24461,23 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
     this.probes = new AbortController();
     containerEl.empty();
     containerEl.addClass("ocop-settings");
-    new import_obsidian33.Setting(containerEl).setName("Quick Start").setHeading();
+    new import_obsidian34.Setting(containerEl).setName("Quick Start").setHeading();
     containerEl.createDiv({
       cls: "setting-item-description",
       text: "Start here: choose your default model and install Obsidian context support."
     });
-    new import_obsidian33.Setting(containerEl).setName("What should Obsidian AI Tutor call you?").setDesc("Your name for personalized greetings (leave empty for generic greetings)").addText(
+    new import_obsidian34.Setting(containerEl).setName("What should Obsidian AI Tutor call you?").setDesc("Your name for personalized greetings (leave empty for generic greetings)").addText(
       (text) => text.setPlaceholder("Enter your name").setValue(this.plugin.settings.userName).onChange(async (value) => {
         this.plugin.settings.userName = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian33.Setting(containerEl).setName("AI provider").setDesc("Choose one official CLI; only the selected provider is used for requests.").addDropdown((dropdown) => {
+    new import_obsidian34.Setting(containerEl).setName("AI provider").setDesc("Choose one official CLI; only the selected provider is used for requests.").addDropdown((dropdown) => {
       for (const provider of PROVIDERS) dropdown.addOption(provider.id, provider.label);
       dropdown.setValue(this.plugin.settings.selectedProvider).onChange(async (value) => {
         var _a;
         if (this.plugin.isBashExpansionInFlight()) {
-          new import_obsidian33.Notice("\uC2E4\uD589 \uC911\uC778 \uC791\uC5C5\uC774 \uB05D\uB0A0 \uB54C\uAE4C\uC9C0 provider\uB97C \uBC14\uAFC0 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
+          new import_obsidian34.Notice("\uC2E4\uD589 \uC911\uC778 \uC791\uC5C5\uC774 \uB05D\uB0A0 \uB54C\uAE4C\uC9C0 provider\uB97C \uBC14\uAFC0 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
           dropdown.setValue(this.plugin.settings.selectedProvider);
           return;
         }
@@ -24196,7 +24492,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
     for (const provider of PROVIDERS) {
       this.renderProviderConnectionRow(containerEl, provider.id);
     }
-    new import_obsidian33.Setting(containerEl).setName("\uC124\uCE58 \uB9C8\uBC95\uC0AC").setDesc("\uC5EC\uB7EC AI\uB97C \uD55C \uBC88\uC5D0 \uC124\uCE58\uD558\uACE0 \uB85C\uADF8\uC778\uD569\uB2C8\uB2E4. \uAE30\uBCF8\uC73C\uB85C \uC4F8 AI\uB294 \uB9C8\uC9C0\uB9C9\uC5D0 \uACE0\uB985\uB2C8\uB2E4.").addButton((button) => {
+    new import_obsidian34.Setting(containerEl).setName("\uC124\uCE58 \uB9C8\uBC95\uC0AC").setDesc("\uC5EC\uB7EC AI\uB97C \uD55C \uBC88\uC5D0 \uC124\uCE58\uD558\uACE0 \uB85C\uADF8\uC778\uD569\uB2C8\uB2E4. \uAE30\uBCF8\uC73C\uB85C \uC4F8 AI\uB294 \uB9C8\uC9C0\uB9C9\uC5D0 \uACE0\uB985\uB2C8\uB2E4.").addButton((button) => {
       button.setButtonText("\uC5F4\uAE30");
       button.onClick(async () => {
         const { SetupWizardModal: SetupWizardModal2 } = await Promise.resolve().then(() => (init_SetupWizardModal(), SetupWizardModal_exports));
@@ -24213,7 +24509,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
     const pathProvider = this.plugin.settings.selectedProvider;
     const pathDescriptor = getProviderDescriptor(pathProvider);
     const storedCliPath = getConfiguredProviderCliPath(this.plugin.settings, pathProvider);
-    const cliPathSetting = new import_obsidian33.Setting(containerEl).setName(`${pathDescriptor.label} \uC2E4\uD589 \uACBD\uB85C`).setDesc(`\uC790\uB3D9\uC73C\uB85C \uCC3E\uC73C\uBA74 \uBE44\uC6CC \uB450\uC138\uC694. \uBABB \uCC3E\uC744 \uB54C\uB9CC "which ${pathDescriptor.command}" \uACB0\uACFC\uB97C \uBD99\uC5EC \uB123\uC2B5\uB2C8\uB2E4.`);
+    const cliPathSetting = new import_obsidian34.Setting(containerEl).setName(`${pathDescriptor.label} \uC2E4\uD589 \uACBD\uB85C`).setDesc(`\uC790\uB3D9\uC73C\uB85C \uCC3E\uC73C\uBA74 \uBE44\uC6CC \uB450\uC138\uC694. \uBABB \uCC3E\uC744 \uB54C\uB9CC "which ${pathDescriptor.command}" \uACB0\uACFC\uB97C \uBD99\uC5EC \uB123\uC2B5\uB2C8\uB2E4.`);
     const cliPathValidationEl = containerEl.createDiv({ cls: "ocop-cli-path-validation" });
     cliPathValidationEl.style.color = "var(--text-error)";
     cliPathValidationEl.style.fontSize = "0.85em";
@@ -24277,7 +24573,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
       cls: "setting-item-description",
       text: "Control how chat behaves day to day without touching advanced system settings."
     });
-    new import_obsidian33.Setting(chatContentEl).setName("Excluded tags").setDesc("Notes with these tags will not auto-load as context (one per line, without #)").addTextArea((text) => {
+    new import_obsidian34.Setting(chatContentEl).setName("Excluded tags").setDesc("Notes with these tags will not auto-load as context (one per line, without #)").addTextArea((text) => {
       text.setPlaceholder("system\nprivate\ndraft").setValue(this.plugin.settings.excludedTags.join("\n")).onChange(async (value) => {
         this.plugin.settings.excludedTags = value.split(/\r?\n/).map((entry) => entry.trim().replace(/^#/, "")).filter((entry) => entry.length > 0);
         await this.plugin.saveSettings();
@@ -24285,14 +24581,14 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
       text.inputEl.rows = 4;
       text.inputEl.cols = 30;
     });
-    new import_obsidian33.Setting(chatContentEl).setName("Media folder").setDesc("Folder containing attachments/images. Leave empty for vault root.").addText((text) => {
+    new import_obsidian34.Setting(chatContentEl).setName("Media folder").setDesc("Folder containing attachments/images. Leave empty for vault root.").addText((text) => {
       text.setPlaceholder("attachments").setValue(this.plugin.settings.mediaFolder).onChange(async (value) => {
         this.plugin.settings.mediaFolder = value.trim();
         await this.plugin.saveSettings();
       });
       text.inputEl.addClass("ocop-settings-media-input");
     });
-    new import_obsidian33.Setting(chatContentEl).setName("\uD559\uC2B5 \uAE30\uB85D \uC800\uC7A5 \uC704\uCE58").setDesc("\uD559\uC2B5\uC774 \uB05D\uB09C \uB4A4 \uC800\uC7A5\uD558\uB294 \uAE30\uB85D \uB178\uD2B8\uAC00 \uB9CC\uB4E4\uC5B4\uC9C8 \uBCF4\uAD00\uD568 \uB0B4 \uD3F4\uB354\uC785\uB2C8\uB2E4. \uC800\uC7A5\uD560 \uB54C\uB9C8\uB2E4 \uC704\uCE58\uC640 \uB0B4\uC6A9\uC744 \uBCF4\uC5EC \uB4DC\uB9AC\uACE0 \uD5C8\uB77D\uC744 \uBC1B\uC73C\uBA70, \uD3F4\uB354\uB97C \uBC14\uAFD4\uB3C4 \uC774\uBBF8 \uC800\uC7A5\uB41C \uAE30\uB85D\uC740 \uC62E\uAE30\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.").addText((text) => {
+    new import_obsidian34.Setting(chatContentEl).setName("\uD559\uC2B5 \uAE30\uB85D \uC800\uC7A5 \uC704\uCE58").setDesc("\uD559\uC2B5\uC774 \uB05D\uB09C \uB4A4 \uC800\uC7A5\uD558\uB294 \uAE30\uB85D \uB178\uD2B8\uAC00 \uB9CC\uB4E4\uC5B4\uC9C8 \uBCF4\uAD00\uD568 \uB0B4 \uD3F4\uB354\uC785\uB2C8\uB2E4. \uC800\uC7A5\uD560 \uB54C\uB9C8\uB2E4 \uC704\uCE58\uC640 \uB0B4\uC6A9\uC744 \uBCF4\uC5EC \uB4DC\uB9AC\uACE0 \uD5C8\uB77D\uC744 \uBC1B\uC73C\uBA70, \uD3F4\uB354\uB97C \uBC14\uAFD4\uB3C4 \uC774\uBBF8 \uC800\uC7A5\uB41C \uAE30\uB85D\uC740 \uC62E\uAE30\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.").addText((text) => {
       text.setPlaceholder(DEFAULT_LEARNING_RECORDS_FOLDER).setValue(this.plugin.settings.learningRecordsFolder).onChange(async (value) => {
         const folder = normalizeVaultPath(value);
         if (!folder) {
@@ -24305,7 +24601,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
       });
       text.inputEl.addClass("ocop-settings-media-input");
     });
-    new import_obsidian33.Setting(chatContentEl).setName("\uBB38\uC81C\uC740\uD589 \uC800\uC7A5 \uC704\uCE58").setDesc("\uBCF4\uAD00\uD568\uC5D0\uC11C \uBCF4\uC774\uB294 \uD3F4\uB354\uB97C \uC785\uB825\uD558\uC138\uC694. \uCC98\uC74C \uBB38\uC81C\uB97C \uC800\uC7A5\uD560 \uB54C \uD3F4\uB354\uB97C \uB9CC\uB4ED\uB2C8\uB2E4. \uC704\uCE58\uB97C \uBC14\uAFD4\uB3C4 \uAE30\uC874 \uBB38\uC81C\uB294 \uC62E\uAE30\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.").addText((text) => {
+    new import_obsidian34.Setting(chatContentEl).setName("\uBB38\uC81C\uC740\uD589 \uC800\uC7A5 \uC704\uCE58").setDesc("\uBCF4\uAD00\uD568\uC5D0\uC11C \uBCF4\uC774\uB294 \uD3F4\uB354\uB97C \uC785\uB825\uD558\uC138\uC694. \uCC98\uC74C \uBB38\uC81C\uB97C \uC800\uC7A5\uD560 \uB54C \uD3F4\uB354\uB97C \uB9CC\uB4ED\uB2C8\uB2E4. \uC704\uCE58\uB97C \uBC14\uAFD4\uB3C4 \uAE30\uC874 \uBB38\uC81C\uB294 \uC62E\uAE30\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.").addText((text) => {
       var _a;
       text.setPlaceholder(DEFAULT_QUESTION_BANK_FOLDER).setValue((_a = this.plugin.settings.questionBankFolder) != null ? _a : DEFAULT_QUESTION_BANK_FOLDER).onChange(async (value) => {
         const folder = normalizeQuestionBankFolder(value);
@@ -24319,13 +24615,13 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
       });
       text.inputEl.addClass("ocop-settings-media-input");
     });
-    new import_obsidian33.Setting(chatContentEl).setName("Web search").setDesc("Controls Web search for normal chat and Socratic mode. Quiz uses Web by difficulty (\uD558/\uC911 off, \uC0C1 on). Agy receives an instruction not to search when Web is off, but its CLI may still search; the first affected request shows a notice.").addToggle(
+    new import_obsidian34.Setting(chatContentEl).setName("Web search").setDesc("Controls Web search for normal chat and Socratic mode. Quiz uses Web by difficulty (\uD558/\uC911 off, \uC0C1 on). Agy receives an instruction not to search when Web is off, but its CLI may still search; the first affected request shows a notice.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.enableWebSearch).onChange(async (value) => {
         this.plugin.settings.enableWebSearch = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian33.Setting(chatContentEl).setName("Auto-generate conversation titles").setDesc("Automatically generate conversation titles after the first exchange.").addToggle(
+    new import_obsidian34.Setting(chatContentEl).setName("Auto-generate conversation titles").setDesc("Automatically generate conversation titles after the first exchange.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.enableAutoTitleGeneration).onChange(async (value) => {
         this.plugin.settings.enableAutoTitleGeneration = value;
         await this.plugin.saveSettings();
@@ -24333,7 +24629,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
       })
     );
     if (this.plugin.settings.enableAutoTitleGeneration && this.plugin.settings.selectedProvider === "copilot") {
-      new import_obsidian33.Setting(chatContentEl).setName("Title generation model").setDesc("Model used for auto-generating conversation titles.").addDropdown((dropdown) => {
+      new import_obsidian34.Setting(chatContentEl).setName("Title generation model").setDesc("Model used for auto-generating conversation titles.").addDropdown((dropdown) => {
         dropdown.addOption("", "Auto");
         for (const model of COPILOT_MODELS) {
           dropdown.addOption(model.value, model.label);
@@ -24358,18 +24654,18 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
       },
       baseAriaLabel: "Advanced settings"
     });
-    new import_obsidian33.Setting(advancedContentEl).setName("Workflows & Shortcuts").setHeading();
+    new import_obsidian34.Setting(advancedContentEl).setName("Workflows & Shortcuts").setHeading();
     advancedContentEl.createDiv({
       cls: "setting-item-description",
       text: "Configure optional workflow presets and keyboard shortcuts once you are comfortable with the basics."
     });
     const inlineEditCommandId = "obsidian-ai-tutor:inline-edit";
     const inlineEditHotkey = getHotkeyForCommand(this.app, inlineEditCommandId);
-    new import_obsidian33.Setting(advancedContentEl).setName("Inline edit hotkey").setDesc(inlineEditHotkey ? `Current: ${inlineEditHotkey}` : "No hotkey set. Click to configure.").addButton((button) => button.setButtonText(inlineEditHotkey ? "Change" : "Set hotkey").onClick(() => openHotkeySettings(this.app)));
+    new import_obsidian34.Setting(advancedContentEl).setName("Inline edit hotkey").setDesc(inlineEditHotkey ? `Current: ${inlineEditHotkey}` : "No hotkey set. Click to configure.").addButton((button) => button.setButtonText(inlineEditHotkey ? "Change" : "Set hotkey").onClick(() => openHotkeySettings(this.app)));
     const openChatCommandId = "obsidian-ai-tutor:open-view";
     const openChatHotkey = getHotkeyForCommand(this.app, openChatCommandId);
-    new import_obsidian33.Setting(advancedContentEl).setName("Open chat hotkey").setDesc(openChatHotkey ? `Current: ${openChatHotkey}` : "No hotkey set. Click to configure.").addButton((button) => button.setButtonText(openChatHotkey ? "Change" : "Set hotkey").onClick(() => openHotkeySettings(this.app)));
-    new import_obsidian33.Setting(advancedContentEl).setName("Workflow Presets").setHeading();
+    new import_obsidian34.Setting(advancedContentEl).setName("Open chat hotkey").setDesc(openChatHotkey ? `Current: ${openChatHotkey}` : "No hotkey set. Click to configure.").addButton((button) => button.setButtonText(openChatHotkey ? "Change" : "Set hotkey").onClick(() => openHotkeySettings(this.app)));
+    new import_obsidian34.Setting(advancedContentEl).setName("Workflow Presets").setHeading();
     const slashCommandsDesc = advancedContentEl.createDiv({ cls: "ocop-slash-settings-desc" });
     slashCommandsDesc.createEl("p", {
       text: "Create custom prompt templates triggered by /command. Use $ARGUMENTS for all arguments, $1/$2 for positional args, @file for file content, and !`bash` for command output.",
@@ -24377,24 +24673,24 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
     });
     const slashCommandsContainer = advancedContentEl.createDiv({ cls: "ocop-slash-commands-container" });
     new SlashCommandSettings(slashCommandsContainer, this.plugin);
-    new import_obsidian33.Setting(advancedContentEl).setName("Safety & Permissions").setHeading();
+    new import_obsidian34.Setting(advancedContentEl).setName("Safety & Permissions").setHeading();
     advancedContentEl.createDiv({
       cls: "setting-item-description",
       text: "The toggle below is the main safety control for beginners. Detailed allow/block rules are in Advanced."
     });
-    new import_obsidian33.Setting(advancedContentEl).setName("\uC778\uB77C\uC778 Bash \uBA85\uB839 \uCC28\uB2E8").setDesc("\uC2AC\uB798\uC2DC \uBA85\uB839 \uC548\uC758 !`\uBA85\uB839` \uC2E4\uD589\uC5D0\uB9CC \uC801\uC6A9\uB429\uB2C8\uB2E4. AI\uAC00 \uC2A4\uC2A4\uB85C \uC2E4\uD589\uD558\uB294 \uBA85\uB839\uC740 \uB9C9\uC9C0 \uBABB\uD569\uB2C8\uB2E4 \u2014 AI\uC758 \uAD8C\uD55C\uC740 Ask/Agent \uD1A0\uAE00\uB85C \uC870\uC808\uD558\uC138\uC694.").addToggle(
+    new import_obsidian34.Setting(advancedContentEl).setName("\uC778\uB77C\uC778 Bash \uBA85\uB839 \uCC28\uB2E8").setDesc("\uC2AC\uB798\uC2DC \uBA85\uB839 \uC548\uC758 !`\uBA85\uB839` \uC2E4\uD589\uC5D0\uB9CC \uC801\uC6A9\uB429\uB2C8\uB2E4. AI\uAC00 \uC2A4\uC2A4\uB85C \uC2E4\uD589\uD558\uB294 \uBA85\uB839\uC740 \uB9C9\uC9C0 \uBABB\uD569\uB2C8\uB2E4 \u2014 AI\uC758 \uAD8C\uD55C\uC740 Ask/Agent \uD1A0\uAE00\uB85C \uC870\uC808\uD558\uC138\uC694.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.enableBlocklist).onChange(async (value) => {
         this.plugin.settings.enableBlocklist = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian33.Setting(advancedContentEl).setName("Enable inline bash in slash commands").setDesc("Allow !`command` syntax in workflow presets to execute shell commands. Disabled by default for security \u2014 enable only if you trust your slash command sources.").addToggle(
+    new import_obsidian34.Setting(advancedContentEl).setName("Enable inline bash in slash commands").setDesc("Allow !`command` syntax in workflow presets to execute shell commands. Disabled by default for security \u2014 enable only if you trust your slash command sources.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.enableInlineBash).onChange(async (value) => {
         this.plugin.settings.enableInlineBash = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian33.Setting(advancedContentEl).setName("Agy \uC704\uD5D8 Agent \uBAA8\uB4DC \uD5C8\uC6A9").setDesc("\uCC44\uD305\uC5D0\uC11C Agy\uB97C Agent\uB85C \uBC14\uAFC0 \uB54C \uB728\uB294 \uD655\uC778 \uCC3D\uC5D0\uC11C \uD5C8\uC6A9\uD558\uBA74 \uC790\uB3D9\uC73C\uB85C \uCF1C\uC9D1\uB2C8\uB2E4. \uB044\uBA74 Agy\uB294 Ask(\uC77D\uAE30 \uC804\uC6A9)\uB85C\uB9CC \uB3D9\uC791\uD569\uB2C8\uB2E4.").addToggle((toggle) => {
+    new import_obsidian34.Setting(advancedContentEl).setName("Agy \uC704\uD5D8 Agent \uBAA8\uB4DC \uD5C8\uC6A9").setDesc("\uCC44\uD305\uC5D0\uC11C Agy\uB97C Agent\uB85C \uBC14\uAFC0 \uB54C \uB728\uB294 \uD655\uC778 \uCC3D\uC5D0\uC11C \uD5C8\uC6A9\uD558\uBA74 \uC790\uB3D9\uC73C\uB85C \uCF1C\uC9D1\uB2C8\uB2E4. \uB044\uBA74 Agy\uB294 Ask(\uC77D\uAE30 \uC804\uC6A9)\uB85C\uB9CC \uB3D9\uC791\uD569\uB2C8\uB2E4.").addToggle((toggle) => {
       var _a;
       return toggle.setValue((_a = this.plugin.settings.allowUnsafeAgyAgent) != null ? _a : false).onChange(async (value) => {
         if (!value) {
@@ -24415,7 +24711,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
     const platformKey = getCurrentPlatformKey();
     const isWindows4 = platformKey === "windows";
     const platformLabel = isWindows4 ? "Windows" : "Unix";
-    new import_obsidian33.Setting(advancedContentEl).setName(`Blocked commands (${platformLabel})`).setDesc(`Patterns to block on ${platformLabel} (one per line). Supports regex.`).addTextArea((text) => {
+    new import_obsidian34.Setting(advancedContentEl).setName(`Blocked commands (${platformLabel})`).setDesc(`Patterns to block on ${platformLabel} (one per line). Supports regex.`).addTextArea((text) => {
       const placeholder = isWindows4 ? "del /s /q\nrd /s /q\nRemove-Item -Recurse -Force" : "rm -rf\nchmod 777\nmkfs";
       text.setPlaceholder(placeholder).setValue(this.plugin.settings.blockedCommands[platformKey].join("\n")).onChange(async (value) => {
         this.plugin.settings.blockedCommands[platformKey] = value.split(/\r?\n/).map((entry) => entry.trim()).filter((entry) => entry.length > 0);
@@ -24425,7 +24721,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
       text.inputEl.cols = 40;
     });
     if (isWindows4) {
-      new import_obsidian33.Setting(advancedContentEl).setName("Blocked commands (Unix/Git Bash)").setDesc("Unix patterns also blocked on Windows because Git Bash can invoke them.").addTextArea((text) => {
+      new import_obsidian34.Setting(advancedContentEl).setName("Blocked commands (Unix/Git Bash)").setDesc("Unix patterns also blocked on Windows because Git Bash can invoke them.").addTextArea((text) => {
         text.setPlaceholder("rm -rf\nchmod 777\nmkfs").setValue(this.plugin.settings.blockedCommands.unix.join("\n")).onChange(async (value) => {
           this.plugin.settings.blockedCommands.unix = value.split(/\r?\n/).map((entry) => entry.trim()).filter((entry) => entry.length > 0);
           await this.plugin.saveSettings();
@@ -24434,7 +24730,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
         text.inputEl.cols = 40;
       });
     }
-    new import_obsidian33.Setting(advancedContentEl).setName("Allowed export paths").setDesc("Guidance given to the AI for exporting files outside the vault (one per line). Not enforced by the plugin \u2014 the CLI process can write anywhere it has OS permission to. Supports ~ for home directory.").addTextArea((text) => {
+    new import_obsidian34.Setting(advancedContentEl).setName("Allowed export paths").setDesc("Guidance given to the AI for exporting files outside the vault (one per line). Not enforced by the plugin \u2014 the CLI process can write anywhere it has OS permission to. Supports ~ for home directory.").addTextArea((text) => {
       const placeholder = process.platform === "win32" ? "~/Desktop\n~/Downloads\n%TEMP%" : "~/Desktop\n~/Downloads\n/tmp";
       text.setPlaceholder(placeholder).setValue(this.plugin.settings.allowedExportPaths.join("\n")).onChange(async (value) => {
         this.plugin.settings.allowedExportPaths = value.split(/\r?\n/).map((entry) => entry.trim()).filter((entry) => entry.length > 0);
@@ -24468,7 +24764,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
           this.display();
         });
       }
-      new import_obsidian33.Setting(advancedContentEl).setName("Clear all approved actions").setDesc("Remove all permanently approved actions").addButton(
+      new import_obsidian34.Setting(advancedContentEl).setName("Clear all approved actions").setDesc("Remove all permanently approved actions").addButton(
         (button) => button.setButtonText("Clear all").setWarning().onClick(async () => {
           this.plugin.settings.permissions = [];
           await this.plugin.saveSettings();
@@ -24476,18 +24772,18 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
         })
       );
     }
-    new import_obsidian33.Setting(advancedContentEl).setName("Authentication & Environment").setHeading();
+    new import_obsidian34.Setting(advancedContentEl).setName("Authentication & Environment").setHeading();
     advancedContentEl.createDiv({
       cls: "setting-item-description",
       text: `\uB300\uBD80\uBD84\uC758 \uD559\uC0DD\uC740 \uADF8\uB300\uB85C \uB450\uBA74 \uB429\uB2C8\uB2E4. ${getProviderDescriptor(this.plugin.settings.selectedProvider).label} \uB85C\uADF8\uC778\uC774 \uC774\uBBF8 \uB05D\uB0AC\uB2E4\uBA74 \uC190\uB308 \uD544\uC694\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4.`
     });
-    new import_obsidian33.Setting(advancedContentEl).setName("GitHub token").setDesc("\uC120\uD0DD \uC0AC\uD56D\uC785\uB2C8\uB2E4. \uC785\uB825\uD558\uBA74 Copilot \uC2E4\uD589 \uC2DC COPILOT_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN\uC73C\uB85C \uC804\uB2EC\uB429\uB2C8\uB2E4. \uD1A0\uD070\uC740 \uAE08\uACE0\uAC00 \uC544\uB2C8\uB77C \uC774 \uCEF4\uD4E8\uD130 \uC548\uC5D0\uB9CC \uC800\uC7A5\uB418\uBBC0\uB85C, \uAE08\uACE0\uB97C \uACF5\uC720\uD558\uAC70\uB098 \uD074\uB77C\uC6B0\uB4DC\uC5D0 \uC62C\uB824\uB3C4 \uD568\uAED8 \uAC00\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uB2E4\uB978 \uCEF4\uD4E8\uD130\uC5D0\uC11C\uB294 \uB2E4\uC2DC \uC785\uB825\uD574\uC57C \uD569\uB2C8\uB2E4.").addText(
+    new import_obsidian34.Setting(advancedContentEl).setName("GitHub token").setDesc("\uC120\uD0DD \uC0AC\uD56D\uC785\uB2C8\uB2E4. \uC785\uB825\uD558\uBA74 Copilot \uC2E4\uD589 \uC2DC COPILOT_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN\uC73C\uB85C \uC804\uB2EC\uB429\uB2C8\uB2E4. \uD1A0\uD070\uC740 \uAE08\uACE0\uAC00 \uC544\uB2C8\uB77C \uC774 \uCEF4\uD4E8\uD130 \uC548\uC5D0\uB9CC \uC800\uC7A5\uB418\uBBC0\uB85C, \uAE08\uACE0\uB97C \uACF5\uC720\uD558\uAC70\uB098 \uD074\uB77C\uC6B0\uB4DC\uC5D0 \uC62C\uB824\uB3C4 \uD568\uAED8 \uAC00\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uB2E4\uB978 \uCEF4\uD4E8\uD130\uC5D0\uC11C\uB294 \uB2E4\uC2DC \uC785\uB825\uD574\uC57C \uD569\uB2C8\uB2E4.").addText(
       (text) => text.setPlaceholder("github_pat_...").setValue(this.plugin.settings.githubToken).onChange(async (value) => {
         this.plugin.settings.githubToken = value.trim();
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian33.Setting(advancedContentEl).setName("Custom variables").setDesc("\uC120\uD0DD\uD55C provider\uC758 CLI\uC5D0 \uB118\uAE38 \uD658\uACBD \uBCC0\uC218\uC785\uB2C8\uB2E4 (KEY=VALUE, \uD55C \uC904\uC5D0 \uD558\uB098).").addTextArea((text) => {
+    new import_obsidian34.Setting(advancedContentEl).setName("Custom variables").setDesc("\uC120\uD0DD\uD55C provider\uC758 CLI\uC5D0 \uB118\uAE38 \uD658\uACBD \uBCC0\uC218\uC785\uB2C8\uB2E4 (KEY=VALUE, \uD55C \uC904\uC5D0 \uD558\uB098).").addTextArea((text) => {
       text.setPlaceholder("HTTPS_PROXY=http://proxy.school.ac.kr:8080\nLANG=ko_KR.UTF-8").setValue(this.plugin.settings.environmentVariables).onChange(async (value) => {
         await this.plugin.applyEnvironmentVariables(value);
       });
@@ -24497,24 +24793,24 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
     });
     const envSnippetsContainer = advancedContentEl.createDiv({ cls: "ocop-env-snippets-container" });
     new EnvSnippetManager(envSnippetsContainer, this.plugin);
-    new import_obsidian33.Setting(advancedContentEl).setName("\uBB38\uC81C \uAE30\uB85D").setHeading();
+    new import_obsidian34.Setting(advancedContentEl).setName("\uBB38\uC81C \uAE30\uB85D").setHeading();
     advancedContentEl.createDiv({
       cls: "setting-item-description",
       // The failures that matter most are on machines nobody here can reach, and
       // a student cannot be asked to open a terminal to retrieve them.
       text: `\uC624\uB958\uAC00 \uC0DD\uAE30\uBA74 \uC790\uB3D9\uC73C\uB85C \uBCF4\uAD00\uD568\uC758 ${ERROR_LOG_PATH} \uC5D0 \uAE30\uB85D\uB429\uB2C8\uB2E4. \uC778\uC99D \uD1A0\uD070 \uAC19\uC740 \uBE44\uBC00 \uAC12\uC740 \uAC00\uB824\uC11C \uC800\uC7A5\uD569\uB2C8\uB2E4.`
     });
-    new import_obsidian33.Setting(advancedContentEl).setName("\uCD5C\uADFC \uC624\uB958 \uBCF5\uC0AC").setDesc("\uBC84\uD2BC\uC744 \uB204\uB974\uBA74 \uCD5C\uADFC \uC624\uB958 \uAE30\uB85D\uC774 \uBCF5\uC0AC\uB429\uB2C8\uB2E4. \uADF8\uB300\uB85C \uC120\uC0DD\uB2D8\uAED8 \uBD99\uC5EC\uB123\uC5B4 \uC8FC\uC138\uC694.").addButton(
+    new import_obsidian34.Setting(advancedContentEl).setName("\uCD5C\uADFC \uC624\uB958 \uBCF5\uC0AC").setDesc("\uBC84\uD2BC\uC744 \uB204\uB974\uBA74 \uCD5C\uADFC \uC624\uB958 \uAE30\uB85D\uC774 \uBCF5\uC0AC\uB429\uB2C8\uB2E4. \uADF8\uB300\uB85C \uC120\uC0DD\uB2D8\uAED8 \uBD99\uC5EC\uB123\uC5B4 \uC8FC\uC138\uC694.").addButton(
       (button) => button.setButtonText("\uBCF5\uC0AC").onClick(async () => {
         await copyRecentErrors(this.plugin.storage.getAdapter(), this.plugin);
       })
     );
-    new import_obsidian33.Setting(advancedContentEl).setName("Advanced & Developer").setHeading();
+    new import_obsidian34.Setting(advancedContentEl).setName("Advanced & Developer").setHeading();
     advancedContentEl.createDiv({
       cls: "setting-item-description",
       text: "Only change these if you know why you need them. They are preserved here for power users and debugging."
     });
-    new import_obsidian33.Setting(advancedContentEl).setName("Custom system prompt").setDesc("\uC120\uD0DD\uD55C provider\uC758 \uAE30\uBCF8 \uD504\uB86C\uD504\uD2B8 \uB4A4\uC5D0 \uBD99\uB294 \uCD94\uAC00 \uC9C0\uC2DC\uC785\uB2C8\uB2E4.").addTextArea((text) => {
+    new import_obsidian34.Setting(advancedContentEl).setName("Custom system prompt").setDesc("\uC120\uD0DD\uD55C provider\uC758 \uAE30\uBCF8 \uD504\uB86C\uD504\uD2B8 \uB4A4\uC5D0 \uBD99\uB294 \uCD94\uAC00 \uC9C0\uC2DC\uC785\uB2C8\uB2E4.").addTextArea((text) => {
       text.setPlaceholder("Add custom instructions here...").setValue(this.plugin.settings.systemPrompt).onChange(async (value) => {
         this.plugin.settings.systemPrompt = value;
         await this.plugin.saveSettings();
@@ -24522,7 +24818,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
       text.inputEl.rows = 6;
       text.inputEl.cols = 50;
     });
-    new import_obsidian33.Setting(advancedContentEl).setName("Vim-style navigation mappings").setDesc('One mapping per line. Format: "map <key> <action>" (actions: scrollUp, scrollDown, focusInput).').addTextArea((text) => {
+    new import_obsidian34.Setting(advancedContentEl).setName("Vim-style navigation mappings").setDesc('One mapping per line. Format: "map <key> <action>" (actions: scrollUp, scrollDown, focusInput).').addTextArea((text) => {
       let pendingValue = buildNavMappingText(this.plugin.settings.keyboardNavigation);
       let saveTimeout = null;
       const commitValue = async (showError) => {
@@ -24533,7 +24829,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
         const result = parseNavMappings(pendingValue);
         if (!result.settings) {
           if (showError) {
-            new import_obsidian33.Notice(`Invalid navigation mappings: ${result.error}`);
+            new import_obsidian34.Notice(`Invalid navigation mappings: ${result.error}`);
             pendingValue = buildNavMappingText(this.plugin.settings.keyboardNavigation);
             text.setValue(pendingValue);
           }
@@ -24567,7 +24863,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab
 };
 
 // src/main.ts
-var ObsidianCopilotPlugin = class extends import_obsidian37.Plugin {
+var ObsidianCopilotPlugin = class extends import_obsidian38.Plugin {
   constructor() {
     super(...arguments);
     this.conversations = [];
@@ -24642,7 +24938,7 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
       if (next !== this.providerConnections) this.persistProviderConnections(next);
     };
     this.agentService.onPermissionNotice = (message) => {
-      new import_obsidian37.Notice(message);
+      new import_obsidian38.Notice(message);
     };
     void this.agentService.prewarmCapabilities();
     this.app.workspace.onLayoutReady(() => {
@@ -24650,7 +24946,7 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
       void this.ensureBundledSkills();
       void this.finishSecretMove();
     });
-    (0, import_obsidian37.addIcon)("obsidian-ai-tutor-icon", COPILOT_ICON_SVG);
+    (0, import_obsidian38.addIcon)("obsidian-ai-tutor-icon", COPILOT_ICON_SVG);
     this.registerView(
       VIEW_TYPE_OBSIDIAN_COPILOT,
       (leaf) => new ObsidianCopilotView(leaf, this)
@@ -24688,7 +24984,7 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
         const modal = new InlineEditModal(this.app, this, editContext, notePath);
         const result = await modal.openAndWait();
         if (result.decision === "accept" && result.editedText !== void 0) {
-          new import_obsidian37.Notice(editContext.mode === "cursor" ? "Inserted" : "Edit applied");
+          new import_obsidian38.Notice(editContext.mode === "cursor" ? "Inserted" : "Edit applied");
         }
       }
     });
@@ -24704,7 +25000,7 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
           if (chatView == null ? void 0 : chatView.fileContextManager) {
             const normalizedPath = activeFile.path.replace(/\\/g, "/");
             chatView.fileContextManager.attachFileFromCommand(normalizedPath);
-            new import_obsidian37.Notice(`Attached: ${activeFile.name}`);
+            new import_obsidian38.Notice(`Attached: ${activeFile.name}`);
           }
         }).catch((error) => {
           console.error("[ObsidianCopilot] Failed to activate view for file attach:", error);
@@ -24800,11 +25096,11 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
       });
       await this.storage.mergeBundledSkills(root, result.records);
       if (result.installed.some((name) => ["pdf", "xlsx", "docx", "pptx"].includes(name))) {
-        new import_obsidian37.Notice("\u2705 \uBB38\uC11C \uC2A4\uD0AC(PDF\xB7\uC5D1\uC140\xB7\uC6CC\uB4DC\xB7PPT)\uC744 \uC124\uCE58\uD588\uC2B5\uB2C8\uB2E4.");
+        new import_obsidian38.Notice("\u2705 \uBB38\uC11C \uC2A4\uD0AC(PDF\xB7\uC5D1\uC140\xB7\uC6CC\uB4DC\xB7PPT)\uC744 \uC124\uCE58\uD588\uC2B5\uB2C8\uB2E4.");
         (_c = this.onDocSkillsInstalled) == null ? void 0 : _c.call(this);
       }
       if (result.pending.length > 0 && source.failures() > 0 && this.docDownloadNoticeDue()) {
-        new import_obsidian37.Notice("\uBB38\uC11C \uC2A4\uD0AC\uC744 \uC544\uC9C1 \uB0B4\uB824\uBC1B\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC778\uD130\uB137\uC5D0 \uC5F0\uACB0\uB418\uBA74 \uB2E4\uC74C \uC2E4\uD589 \uB54C \uB2E4\uC2DC \uC2DC\uB3C4\uD569\uB2C8\uB2E4.");
+        new import_obsidian38.Notice("\uBB38\uC11C \uC2A4\uD0AC\uC744 \uC544\uC9C1 \uB0B4\uB824\uBC1B\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC778\uD130\uB137\uC5D0 \uC5F0\uACB0\uB418\uBA74 \uB2E4\uC74C \uC2E4\uD589 \uB54C \uB2E4\uC2DC \uC2DC\uB3C4\uD569\uB2C8\uB2E4.");
       }
       this.bundledSkillProblems.set(root, result.errors);
       if (result.errors.length > 0) console.warn("[ObsidianCopilot] Bundled skills left as they were:", result.errors);
@@ -24872,7 +25168,7 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
         save: (state) => this.app.saveLocalStorage(RETRY_KEY, JSON.stringify(state))
       },
       fetchBytes: async (url) => {
-        const response = await (0, import_obsidian37.requestUrl)({ url, throw: false });
+        const response = await (0, import_obsidian38.requestUrl)({ url, throw: false });
         return response.status === 200 ? Buffer.from(response.arrayBuffer) : null;
       }
     });
@@ -25029,7 +25325,7 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
     await this.saveSettings();
     if (envText !== this.runtimeEnvironmentVariables) {
       if (!this.hasNotifiedEnvChange) {
-        new import_obsidian37.Notice("Environment variables changed. Restart the plugin for changes to take effect.");
+        new import_obsidian38.Notice("Environment variables changed. Restart the plugin for changes to take effect.");
         this.hasNotifiedEnvChange = true;
       }
     } else {

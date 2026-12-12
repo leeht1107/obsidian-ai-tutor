@@ -9,7 +9,7 @@ import type { App, Component } from 'obsidian';
 import { MarkdownRenderer, setIcon } from 'obsidian';
 
 import { getImageAttachmentDataUri } from '../../../core/images/imageLoader';
-import { normalizeQuizMarkdown, parseQuizQuestionMeta } from '../../../core/learning';
+import { displaySocraticText, normalizeQuizMarkdown, parseQuizQuestionMeta } from '../../../core/learning';
 import { isWriteEditTool, TOOL_ASK_USER_QUESTION, TOOL_TODO_WRITE } from '../../../core/tools/toolNames';
 import type { ChatMessage, ImageAttachment, QuizQuestionMeta, ToolCallInfo } from '../../../core/types';
 import {
@@ -24,6 +24,7 @@ import { processFileLinks, registerFileLinkHandler } from '../../../utils/fileLi
 import { markMentions } from '../../../utils/mentionDisplay';
 import { type EditReviewCardDeps, renderEditReviewCard } from '../../edit-review/EditReviewCard';
 import type { QuestionBankActions } from './QuestionBankActions';
+import type { StudyReviewCard } from './StudyReviewCard';
 
 /** Render content function type for callbacks. */
 export type RenderContentFn = (el: HTMLElement, markdown: string) => Promise<void>;
@@ -42,8 +43,9 @@ export function renderQuizReviewButton(contentEl: HTMLElement, messageId: string
 }
 
 /** The save action of a completed learning turn; the view delegates its click. */
-export function renderLearningRecordActions(contentEl: HTMLElement, msg: ChatMessage): void {
+export function renderLearningRecordActions(contentEl: HTMLElement, msg: ChatMessage, reviews?: StudyReviewCard): void {
   if (!msg.learningSnapshot) return;
+  reviews?.renderChoice(contentEl, msg.learningSnapshot);
   const row = contentEl.createDiv({ cls: 'ocop-learning-record-actions' });
   const label = msg.learningSnapshot.saved ? '저장한 학습 기록 열기' : '[학습 기록 저장]';
   const save = row.createEl('button', { cls: 'ocop-learning-record-save-btn', text: label });
@@ -72,6 +74,7 @@ export class MessageRenderer {
     component: Component,
     messagesEl: HTMLElement,
     readonly questionActions?: QuestionBankActions,
+    readonly reviews?: StudyReviewCard,
   ) {
     this.app = app;
     this.component = component;
@@ -191,6 +194,11 @@ export class MessageRenderer {
       text: 'Your vault-aware pair programmer for note analysis, planning, and implementation work.',
     });
 
+    welcomeEl.createDiv({
+      cls: 'ocop-review-welcome',
+      text: '지난번에 헷갈렸던 개념을 새 예시에 적용해 봐요. 한 문제를 풀면 답과 이유를 함께 확인해요.',
+    });
+
     const suggestionsEl = welcomeEl.createDiv({ cls: 'ocop-welcome-suggestions' });
     for (const prompt of WELCOME_SUGGESTIONS) {
       const button = suggestionsEl.createEl('button', {
@@ -260,7 +268,7 @@ export class MessageRenderer {
       if (msg.quizQuestion === undefined && !recoveredQuizQuestion) {
         recoveredQuizQuestion = parseQuizQuestionMeta(normalized);
       }
-      return normalized;
+      return displaySocraticText(normalized);
     };
 
     if (msg.contentBlocks && msg.contentBlocks.length > 0) {
@@ -316,7 +324,7 @@ export class MessageRenderer {
     if (msg.editReview && msg.editReview.status !== 'awaiting') {
       renderEditReviewCard(contentEl, msg.editReview, { app: this.app, ...this.editReviewHandlers });
     }
-    renderLearningRecordActions(contentEl, msg);
+    renderLearningRecordActions(contentEl, msg, this.reviews);
   }
 
   private renderQuizAnswerActions(contentEl: HTMLElement, quizQuestion: NonNullable<ChatMessage['quizQuestion']>): void {

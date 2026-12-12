@@ -10,6 +10,7 @@ import { buildQuizSnapshot } from '@/core/learning/records';
 import type { ChatMessage } from '@/core/types';
 import { MessageRenderer, renderLearningRecordActions } from '@/features/chat/rendering/MessageRenderer';
 import { QuestionBankActions } from '@/features/chat/rendering/QuestionBankActions';
+import { StudyReviewCard } from '@/features/chat/rendering/StudyReviewCard';
 import { ChatState } from '@/features/chat/state/ChatState';
 import {
   renderStoredAsyncSubagent,
@@ -231,6 +232,60 @@ describe('learning record actions', () => {
     learningSessionId: 'u', completedAt: 1, sourcePaths: [], scopeLabel: '', questions: [], reportOrigin: 'local-evidence' as const,
   };
 
+  it('shows due concepts locally, with a reversible collapse and no auto-start or deletion', async () => {
+    const root = createMockElement();
+    const review = { topic: '정밀도', sourcePath: '통계/분류.md', due: '2020-01-01' };
+    const storage = {
+      readStateStrict: jest.fn().mockResolvedValue({ studyReviews: [review] }),
+      updateStudyReview: jest.fn(),
+    };
+    const start = jest.fn();
+    const card = new StudyReviewCard(root, storage, start);
+    const find = (label: string) => flatten(root).find(el => el.textContent === label);
+    await card.refresh();
+    expect(find('정밀도')).toBeDefined();
+    find('나중에').onclick();
+    expect(find('정밀도')).toBeUndefined();
+    find('오늘 복습할 개념 1개').onclick();
+    expect(start).not.toHaveBeenCalled();
+    await find('1분 복습').onclick();
+    expect(start).toHaveBeenCalledWith(review);
+    find('×').onclick();
+    await card.refresh();
+    expect(root.children).toHaveLength(0);
+    expect(storage.updateStudyReview).not.toHaveBeenCalled();
+  });
+
+  it('requires a real source, accepts a more specific concept and only resolves after self-assessment', async () => {
+    const storage = { readStateStrict: jest.fn().mockResolvedValue({}), updateStudyReview: jest.fn() };
+    const card = new StudyReviewCard(createMockElement(), storage, jest.fn());
+    const root = createMockElement();
+    const find = (label: string) => flatten(root).find(el => el.textContent === label);
+    const msg: ChatMessage = { id: 'm1', role: 'assistant', content: 'x', timestamp: 1, learningSnapshot: snapshot };
+    renderLearningRecordActions(root, msg, card);
+    expect(find('아직 헷갈려요')).toBeUndefined();
+    const item = { topic: '정밀도', sourcePath: '통계/분류.md' };
+    const lesson = { ...snapshot, sourcePaths: ['다른 수업.md', item.sourcePath] };
+    renderLearningRecordActions(root, { ...msg, learningSnapshot: lesson }, card);
+    const input = flatten(root).find(el => el.tagName === 'INPUT');
+    const source = flatten(root).find(el => el.tagName === 'SELECT');
+    source.focus = jest.fn();
+    source.value = '';
+    input.value = item.topic;
+    await find('아직 헷갈려요').onclick();
+    expect(storage.updateStudyReview).not.toHaveBeenCalled();
+    expect(source.focus).toHaveBeenCalled();
+    source.value = item.sourcePath;
+    await find('아직 헷갈려요').onclick();
+    expect(storage.updateStudyReview).toHaveBeenCalledWith(item, 'tomorrow');
+    renderLearningRecordActions(root, { ...msg, learningSnapshot: {
+      ...lesson, minuteReview: true, focusText: item.topic, sourcePaths: [item.sourcePath],
+    } }, card);
+    expect(storage.updateStudyReview).toHaveBeenCalledTimes(1);
+    await find('이해했어요').onclick();
+    expect(storage.updateStudyReview).toHaveBeenLastCalledWith(item, 'resolve');
+  });
+
   it('draws one save action for a completed message that carries a snapshot', () => {
     const contentEl = createMockElement();
     renderLearningRecordActions(contentEl, { id: 'm1', role: 'assistant', content: 'x', timestamp: 1, learningSnapshot: snapshot });
@@ -244,6 +299,18 @@ describe('learning record actions', () => {
     const contentEl = createMockElement();
     renderLearningRecordActions(contentEl, { id: 'm2', role: 'assistant', content: '##SOCRATIC_SUMMARY##\n요약', timestamp: 1, socraticTurn: { isSummary: true } });
     expect(contentEl.children).toHaveLength(0);
+  });
+
+  it('hides the control marker in a reopened summary but preserves a quoted code example', () => {
+    const renderer = new MessageRenderer({} as any, createMockComponent() as any, createMockElement());
+    const show = jest.spyOn(renderer, 'renderContent').mockResolvedValue(undefined);
+    const quoted = '~~~\n##SOCRATIC_SUMMARY##\n~~~';
+    renderer.renderStoredMessage({
+      id: 'm', role: 'assistant', timestamp: 1, socraticTurn: { isSummary: true },
+      content: quoted + '\n##SOCRATIC_SUMMARY##\n### 발견의 여정 요약\n명단을 구별했어요.',
+    });
+    expect(show.mock.calls[0][1]).toContain(quoted);
+    expect(show.mock.calls[0][1].split('##SOCRATIC_SUMMARY##')).toHaveLength(2);
   });
 
   it('shows the saved location once the note exists', () => {

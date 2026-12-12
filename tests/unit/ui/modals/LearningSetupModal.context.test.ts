@@ -143,6 +143,36 @@ beforeEach(() => {
   (Notice as any).messages = [];
 });
 
+describe('one-minute review', () => {
+  it('goes directly to a cancellable single-source preview with no learning history', async () => {
+    const { modal, root, reads } = await build();
+    (modal as any).focusText = '표준편차';
+    Object.assign(modal, { setTitle: jest.fn(), modalEl: new FakeEl('div') });
+    const open = jest.spyOn(modal, 'open').mockImplementation(() => LearningSetupModal.prototype.onOpen.call(modal));
+    jest.spyOn(modal, 'close').mockImplementation(() => LearningSetupModal.prototype.onClose.call(modal));
+    const result = modal.openMinuteReview();
+    await flush();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(reads).toEqual(['통계/주차1.md']);
+    expect(root.fullText).toContain('표준편차 설명');
+    expect(root.fullText).not.toContain('경제/원론.md');
+    expect(root.fullText).not.toContain('뒤로');
+    expect((modal as any).pendingStart.result).toMatchObject({ minuteReview: true, entry: 'new', recordPaths: [] });
+    root.all().find(el => el.text === '취소')!.fire('click');
+    expect(await result).toBeNull();
+  });
+
+  it('does not fall back to another note for an unavailable source', async () => {
+    const { modal, root, notes } = await build();
+    notes['통계/주차1.md'] = '';
+    (modal as any).minuteReview = true;
+    await (modal as any).start();
+    expect((modal as any).pendingStart).toBeNull();
+    expect(root.fullText).not.toContain('수요와 공급');
+    expect((Notice as any).messages.join(' ')).toContain('통계/주차1.md');
+  });
+});
+
 describe('one starting source at a time', () => {
   it('opens on materials: material picker visible, record picker hidden, source choice offered', async () => {
     const { modal, root } = await build();

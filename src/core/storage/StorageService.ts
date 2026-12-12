@@ -12,6 +12,7 @@
 
 import type { App, Plugin } from 'obsidian';
 
+import { type ReviewTopic, type StudyReview, updateReviews } from '../learning/studyReview';
 import type { ProviderId } from '../providers/providerRegistry';
 import type { ProviderConnections } from '../setup/providerConnection';
 import type { Conversation, ObsidianCopilotSettings, SlashCommand } from '../types';
@@ -35,6 +36,7 @@ export interface PluginState {
   migrationVersion?: number;
   /** Machine-local link between a selected Brief and its confirmed study folder. */
   studyGoalBindings?: StudyGoalBinding[];
+  studyReviews?: StudyReview[];
   /**
    * Whether each provider is connected on this machine. Machine state, not
    * vault settings: it describes this student's install and login, so it must
@@ -88,6 +90,7 @@ interface LegacyData extends Partial<ObsidianCopilotSettings> {
   bundledSkills?: BundledSkillRecords;
   bundledSkillsLegacy?: boolean;
   studyGoalBindings?: StudyGoalBinding[];
+  studyReviews?: StudyReview[];
 }
 
 export class StorageService {
@@ -177,6 +180,7 @@ export class StorageService {
       'bundledSkills',
       'bundledSkillsLegacy',
       'studyGoalBindings',
+      'studyReviews',
     ]);
     const hasSettings = Object.keys(legacyData).some(key => !stateKeys.has(key));
 
@@ -224,6 +228,7 @@ export class StorageService {
       bundledSkills: current.bundledSkills ?? legacyData.bundledSkills,
       bundledSkillsLegacy: current.bundledSkillsLegacy ?? legacyData.bundledSkillsLegacy,
       studyGoalBindings: current.studyGoalBindings ?? legacyData.studyGoalBindings,
+      studyReviews: current.studyReviews ?? legacyData.studyReviews,
     }));
 
     return true;
@@ -260,6 +265,7 @@ export class StorageService {
         bundledSkills: data?.bundledSkills ?? undefined,
         bundledSkillsLegacy: data?.bundledSkillsLegacy ?? undefined,
         studyGoalBindings: data?.studyGoalBindings ?? undefined,
+        studyReviews: data?.studyReviews ?? undefined,
       };
   }
 
@@ -296,6 +302,12 @@ export class StorageService {
       all[root] = kept;
       return { bundledSkills: all };
     });
+  }
+
+  updateStudyReview(item: ReviewTopic, action: 'tomorrow' | 'resolve', now = new Date()): Promise<void> {
+    return this.enqueueStateWrite(async current => ({
+      studyReviews: updateReviews(current.studyReviews, item, action, now),
+    }));
   }
 
   private enqueueStateWrite(build: (current: PluginState) => Promise<Partial<PluginState>>): Promise<void> {
@@ -455,6 +467,7 @@ export class StorageService {
       bundledSkills: _________,
       bundledSkillsLegacy: __________,
       studyGoalBindings: ________,
+      studyReviews: _studyReviews,
       ...settingsFields
     } = legacyData;
 

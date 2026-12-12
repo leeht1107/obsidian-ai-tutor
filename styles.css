@@ -2110,12 +2110,14 @@
   color: #a5b4fc;
   flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ocop-socratic-banner-topic {
   font-weight: 400;
-  color: #6b7ea8;
+  color: #b5c6ed;
 }
 
 .ocop-socratic-banner-badge {
@@ -5327,6 +5329,70 @@ code .ocop-file-link:hover {
   background: var(--background-primary-alt);
   font-size: var(--font-ui-small);
   line-height: 1.5;
+}
+
+/* Optional recall card and the end-of-session self-check. */
+.ocop-study-review:empty,
+.ocop-review-welcome,
+.ocop-study-review:not(:empty) ~ .ocop-messages .ocop-welcome-subtitle,
+.ocop-study-review:not(:empty) ~ .ocop-messages .ocop-welcome-suggestions {
+  display: none;
+}
+
+.ocop-study-review:not(:empty) ~ .ocop-messages .ocop-review-welcome {
+  display: block;
+  margin-top: 10px;
+  font-size: var(--font-ui-small);
+  line-height: 1.6;
+  color: var(--text-muted);
+  word-break: keep-all;
+}
+
+.ocop-study-review:not(:empty),
+.ocop-review-choice {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 6px;
+  padding: 10px 12px;
+  margin: 6px 10px;
+  background: var(--background-secondary);
+  border-radius: var(--radius-m);
+  font-size: var(--font-ui-small);
+  overflow-wrap: anywhere;
+}
+
+.ocop-study-review:not(:empty) {
+  max-height: 32%;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.ocop-review-choice {
+  margin: 12px 0 0;
+}
+
+.ocop-review-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ocop-review-row strong {
+  margin-right: auto;
+}
+
+.ocop-review-choice input,
+.ocop-review-choice select,
+.ocop-study-review select {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.ocop-study-review .ocop-review-row button {
+  padding-inline: 8px;
 }
 
 

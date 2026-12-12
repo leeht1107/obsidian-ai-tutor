@@ -64,12 +64,14 @@
   color: #a5b4fc;
   flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ocop-socratic-banner-topic {
   font-weight: 400;
-  color: #6b7ea8;
+  color: #b5c6ed;
 }
 
 .ocop-socratic-banner-badge {

@@ -41,7 +41,7 @@ export class SocraticBanner {
    * plain shortcuts for text the existing STUCK_PATTERNS-driven adaptive logic
    * already understands, so they need no new Socratic engine.
    */
-  show(scopeLabel: string, focusText?: string, onHint?: () => void, onStuck?: () => void): void {
+  show(scopeLabel: string, focusText?: string, onHint?: () => void, onStuck?: () => void, minuteReview = false): void {
     if (!this.containerEl) return;
 
     if (this.bannerEl) {
@@ -52,7 +52,7 @@ export class SocraticBanner {
 
     this.isExpanded = false;
     this.containerEl.classList.add('ocop-socratic-active');
-    if (this.liveRegion) this.liveRegion.textContent = '소크라테스 학습 모드가 시작되었습니다.';
+    if (this.liveRegion) this.liveRegion.textContent = minuteReview ? '1분 복습을 시작해요.' : '소크라테스 학습 모드가 시작되었습니다.';
 
     this.bannerEl = document.createElement('div');
     this.bannerEl.className = 'ocop-socratic-banner';
@@ -72,19 +72,21 @@ export class SocraticBanner {
 
     const titleEl = document.createElement('span');
     titleEl.className = 'ocop-socratic-banner-title';
-    titleEl.textContent = '소크라테스 학습 모드 진행 중';
+    titleEl.textContent = minuteReview ? '1분 복습' : '소크라테스 학습 모드';
     if (focusText) {
       const topicEl = document.createElement('span');
       topicEl.className = 'ocop-socratic-banner-topic';
-      topicEl.textContent = ` — ${focusText}`;
+      topicEl.textContent = ` · ${focusText}`;
       titleEl.appendChild(topicEl);
     }
     headerEl.appendChild(titleEl);
 
-    const badgeEl = document.createElement('span');
-    badgeEl.className = 'ocop-socratic-banner-badge';
-    badgeEl.textContent = '진행 중';
-    headerEl.appendChild(badgeEl);
+    if (!minuteReview) {
+      const badgeEl = document.createElement('span');
+      badgeEl.className = 'ocop-socratic-banner-badge';
+      badgeEl.textContent = '진행 중';
+      headerEl.appendChild(badgeEl);
+    }
 
     const chevronEl = document.createElement('span');
     chevronEl.className = 'ocop-socratic-banner-chevron';

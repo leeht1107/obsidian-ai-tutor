@@ -362,6 +362,50 @@ describe('saved-record start', () => {
   };
   const send = (h: Harness, result: object) => (h.controller as any).sendLearningSetupResult(result, { editorContextOverride: { notePath: 'x', mode: 'selection', selectedText: 'S' } });
 
+  it('reviews one confirmed source in a fresh conversation, then binds the self-check to that topic', async () => {
+    const h = harness({ externalContexts: ['/other-course'] });
+    const item = { topic: '정밀도와 재현율', sourcePath: '마케팅/고객 이탈 예측.md' };
+    h.files.set(item.sourcePath, '수업 내용');
+    jest.spyOn(LearningSetupModal.prototype, 'openAndWait').mockImplementation(async function (this: LearningSetupModal) {
+      const setup = (this as any).buildResult();
+      expect(setup.displayContent).toContain('1분 복습');
+      expect(setup.displayContent).not.toMatch(/현재 노트|\/socratic/);
+      return { ...setup, sourceFingerprints: { [item.sourcePath]: sha256('수업 내용') } };
+    });
+    h.replies.push('어떤 집단을 기준으로 볼까요?', '##SOCRATIC_SUMMARY##\n### 발견의 여정 요약\n명단에 있는 사람을 기준으로 삼았어요.');
+    await h.controller.startMinuteReview(item);
+    expect(h.createNew).toHaveBeenCalledTimes(1);
+    expect(h.resetSession).toHaveBeenCalledTimes(1);
+    expect(h.state.socraticSession?.minuteReview).toBe(true);
+    expect(h.prompts[0]).toContain(item.topic);
+    expect(h.prompts[0]).toContain(item.sourcePath);
+    await h.controller.sendMessage({ content: '명단을 기준으로 봐요.' });
+    expect(h.prompts[1]).toContain('reasoning');
+    expect(h.prompts.join(' ')).not.toMatch(/open-note|LEAKED SELECTION/);
+    for (const call of (h.deps.plugin.agentService.query as jest.Mock).mock.calls) {
+      expect(call[3]).toMatchObject({ enableWebSearch: false, readOnly: true });
+      expect(call[3].externalContextPaths).toBeUndefined();
+    }
+    expect(h.state.socraticSession).toBeNull();
+    expect(h.attach.mock.calls[0][2]).toMatchObject({ minuteReview: true, focusText: item.topic, sourcePaths: [item.sourcePath] });
+  });
+
+  it('never clears a draft or starts a review when confirmation was cancelled or the note changed', async () => {
+    const h = harness();
+    const item = { topic: '정밀도', sourcePath: '마케팅/명단.md' };
+    const open = jest.spyOn(LearningSetupModal.prototype, 'openMinuteReview').mockResolvedValue(null);
+    await h.controller.startMinuteReview(item);
+    h.files.set(item.sourcePath, 'changed');
+    open.mockResolvedValue({ ...base, minuteReview: true, entry: 'new', sourcePaths: [item.sourcePath],
+      sourceFingerprints: { [item.sourcePath]: sha256('original') } });
+    await h.controller.startMinuteReview(item);
+    h.deps.getInputEl = () => ({ value: '작성 중' }) as HTMLTextAreaElement;
+    await h.controller.startMinuteReview(item);
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(h.createNew).not.toHaveBeenCalled();
+    expect(h.prompts).toHaveLength(0);
+  });
+
   it('keeps a suggested path through a stuck reply but does not advance it in the summary', async () => {
     const h = harness();
     const path = '마케팅/고객 이탈.md';
