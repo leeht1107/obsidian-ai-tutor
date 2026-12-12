@@ -3,6 +3,9 @@
  * the student picks ONE starting source (materials OR past records), and the rendered pickers,
  * summary and dispatched payload all describe that same source.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { App } from 'obsidian';
 import { MarkdownRenderer, Notice, TFile } from 'obsidian';
 
@@ -21,6 +24,7 @@ class FakeEl {
   listeners: Record<string, Array<() => void>> = {};
   text = '';
   checked = false;
+  hidden = false;
   disabled = false;
   value = '';
   constructor(public tag: string, public parent: FakeEl | null = null) {}
@@ -688,6 +692,13 @@ describe('local favorites in Quiz setup', () => {
     write('  ');
     expect(button('내 설명과 비교').disabled).toBe(true);
     const reason = '11 ÷ 20이에요. 떠난 사람 중 몇 명을 찾았는지 묻기 때문이에요.';
+    write(reason);
+    expect(button('해설 다시 보기').hidden).toBe(true);
+    // Obsidian styles buttons with an explicit display value that overrides the HTML hidden default.
+    const css = readFileSync(join(__dirname, '../../../../src/style/modals/setup-modal.css'), 'utf8');
+    expect(css).toMatch(/\.ocop-bank button\[hidden\]\s*\{\s*display:\s*none;/);
+    write('');
+    expect(button('해설 다시 보기').hidden).toBe(false);
     write(reason);
     expect(root.fullText).not.toContain('19.3%');
     button('내 설명과 비교').fire('click');

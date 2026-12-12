@@ -5224,6 +5224,10 @@ code .ocop-file-link:hover {
   flex-wrap: wrap;
 }
 
+.ocop-bank button[hidden] {
+  display: none;
+}
+
 .ocop-bank-answer button[aria-pressed="true"] {
   box-shadow: inset 0 0 0 2px var(--interactive-accent);
   color: var(--text-accent);
