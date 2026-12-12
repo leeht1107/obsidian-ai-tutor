@@ -62,7 +62,7 @@ async function resolveInsideVault(base: string, folder: string, path: string): P
 }
 
 /** Desktop-only: FileSystemAdapter exposes the vault's physical root; other adapters do not. */
-function physicalBasePath(app: App): string | null {
+export function physicalBasePath(app: App): string | null {
   const adapter = app.vault.adapter as { getBasePath?: unknown };
   if (typeof adapter.getBasePath !== 'function') return null;
   const base: unknown = (adapter.getBasePath as () => unknown).call(adapter);

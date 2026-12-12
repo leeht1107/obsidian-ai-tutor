@@ -1,7 +1,8 @@
-import type { WorkspaceLeaf } from 'obsidian';
+import type { TAbstractFile, WorkspaceLeaf } from 'obsidian';
 import { ItemView, Notice, setIcon } from 'obsidian';
 
 import { SlashCommandManager } from '../../core/commands';
+import { isQuestionBankPath } from '../../core/learning/questionBank';
 import { type ProviderId, PROVIDERS,resolveProviderCliPath } from '../../core/providers/providerRegistry';
 import { connectionLabel } from '../../core/setup/providerConnection';
 import type { CopilotModel, PermissionMode, ThinkingBudget } from '../../core/types';
@@ -44,6 +45,7 @@ import {
 } from './controllers';
 import { LearningRecordController } from './controllers/LearningRecordController';
 import { MessageRenderer } from './rendering';
+import { QuestionBankActions } from './rendering/QuestionBankActions';
 import { AsyncSubagentManager } from './services/AsyncSubagentManager';
 import { InstructionRefineService } from './services/InstructionRefineService';
 import { TitleGenerationService } from './services/TitleGenerationService';
@@ -154,7 +156,8 @@ export class ObsidianCopilotView extends ItemView {
     const inputContainerEl = container.createDiv({ cls: 'ocop-input-container' });
     this.buildInputArea(inputContainerEl);
 
-    this.renderer = new MessageRenderer(this.plugin.app, this, this.messagesEl);
+    const questions = new QuestionBankActions(this.plugin.app, this.state, () => this.plugin.settings.questionBankFolder);
+    this.renderer = new MessageRenderer(this.plugin.app, this, this.messagesEl, questions);
 
     this.initializeControllers();
     this.wireEventHandlers();
@@ -253,6 +256,7 @@ export class ObsidianCopilotView extends ItemView {
       this.inputEl,
       {
         getExcludedTags: () => this.plugin.settings.excludedTags,
+        getQuestionBankFolder: () => this.plugin.settings.questionBankFolder,
         onChipsChanged: () => this.renderer?.scrollToBottomIfNeeded(),
         getExternalContexts: () => this.externalContextSelector?.getExternalContexts() || [],
       }
@@ -446,6 +450,7 @@ export class ObsidianCopilotView extends ItemView {
       },
       {
         onNewConversation: () => {
+          this.renderer?.questionActions?.reset();
           this.socraticBanner?.hide();
         },
       }
@@ -605,10 +610,20 @@ export class ObsidianCopilotView extends ItemView {
       }
     });
 
-    this.registerEvent(this.plugin.app.vault.on('create', () => this.fileContextManager?.markFilesCacheDirty()));
-    this.registerEvent(this.plugin.app.vault.on('delete', () => this.fileContextManager?.markFilesCacheDirty()));
-    this.registerEvent(this.plugin.app.vault.on('rename', () => this.fileContextManager?.markFilesCacheDirty()));
-    this.registerEvent(this.plugin.app.vault.on('modify', () => this.fileContextManager?.markFilesCacheDirty()));
+    let refreshTimer: ReturnType<typeof setTimeout>;
+    const onFileChange = (file: TAbstractFile, oldPath?: string) => {
+      this.fileContextManager?.markFilesCacheDirty();
+      const folder = this.plugin.settings.questionBankFolder;
+      if (isQuestionBankPath(file.path, folder) || (oldPath && isQuestionBankPath(oldPath, folder))) {
+        clearTimeout(refreshTimer);
+        refreshTimer = setTimeout(() => void this.renderer?.questionActions?.refresh(), 150);
+      }
+    };
+    this.register(() => clearTimeout(refreshTimer));
+    this.registerEvent(this.plugin.app.vault.on('create', onFileChange));
+    this.registerEvent(this.plugin.app.vault.on('delete', onFileChange));
+    this.registerEvent(this.plugin.app.vault.on('rename', onFileChange));
+    this.registerEvent(this.plugin.app.vault.on('modify', onFileChange));
 
     this.registerEvent(
       this.plugin.app.workspace.on('file-open', (file) => {

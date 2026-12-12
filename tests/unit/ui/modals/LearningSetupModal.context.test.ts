@@ -4,8 +4,9 @@
  * summary and dispatched payload all describe that same source.
  */
 import type { App } from 'obsidian';
-import { Notice, TFile } from 'obsidian';
+import { MarkdownRenderer, Notice, TFile } from 'obsidian';
 
+import { type BankItem, questionBank } from '@/core/learning/questionBank';
 import { sha256 } from '@/core/learning/records';
 import { escapeRecordText } from '@/core/learning/records/context';
 import { LearningSetupModal } from '@/ui/modals/LearningSetupModal';
@@ -21,12 +22,14 @@ class FakeEl {
   text = '';
   checked = false;
   disabled = false;
+  value = '';
   constructor(public tag: string, public parent: FakeEl | null = null) {}
   private add(tag: string, o?: { cls?: string; text?: string; attr?: Record<string, string> }): FakeEl {
     const el = new FakeEl(tag, this);
     if (o?.cls) o.cls.split(' ').forEach((c) => el.classes.add(c));
     if (o?.text) el.text = o.text;
     if (o?.attr) Object.assign(el.attrs, o.attr);
+    if (o?.attr?.value) el.value = o.attr.value;
     this.children.push(el);
     return el;
   }
@@ -34,6 +37,8 @@ class FakeEl {
   createSpan(o?: { cls?: string; text?: string }) { return this.add('span', o); }
   createEl(tag: string, o?: { cls?: string; text?: string; attr?: Record<string, string> }) { return this.add(tag, o); }
   empty() { this.children = []; this.text = ''; }
+  focus() {}
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); }
   setText(text: string) { this.text = text; }
   addClass(cls: string) { this.classes.add(cls); }
   setAttribute(name: string, value: string) { this.attrs[name] = value; }
@@ -572,5 +577,136 @@ describe('c7: Socratic materials confirmation shows what will be read', () => {
     await (modal as any).start();
     expect(finish).toHaveBeenCalledTimes(1);
     expect((modal as any).pendingStart).toBeNull();
+  });
+});
+
+describe('local favorites in Quiz setup', () => {
+  const folder = '수업/복습';
+  const item = (id: string, title: string, freeText = false, multiSelect = false): BankItem => ({
+    questionId: id, title, number: 4, favorite: true,
+    path: `${folder}/${id}.md`, sourcePaths: ['비공개/자료.md'],
+    question: '#### ' + title + '\n\n```python\na = [12,8,5,7]\n```',
+    answer: '과거 답변 ' + id, feedback: '피드백 ' + id + ' ![[다른 노트]]',
+    meta: { current: 4, total: 5, freeText, multiSelect, options: freeText ? [] : [
+      { label: 'A', text: '0' }, { label: 'B', text: '1' },
+    ] },
+  });
+
+  async function setup() {
+    const items = [
+      item('01/1', '배열의 길이'), item('01/2', 'SQL 구문', false, true), item('02/3', '코드 설명', true),
+      { ...item('04', '해제한 문제'), favorite: false },
+    ];
+    const invalidPaths = [folder + '/오류.md'];
+    const openFile = jest.fn();
+    const app = {
+      vault: {
+        getMarkdownFiles: () => [],
+        getAbstractFileByPath: (path: string) => Object.assign(new TFile(), { path }),
+      },
+      workspace: { getLeaf: () => ({ openFile }) },
+    } as unknown as App;
+    const bank = questionBank(app);
+    const list = jest.spyOn(bank, 'list').mockResolvedValue({ items, invalidPaths });
+    const save = jest.spyOn(bank, 'save').mockRejectedValue(new Error('unexpected save'));
+    const toggle = jest.spyOn(bank, 'setFavorite').mockImplementation(async (_, id, favorite) => {
+      const note = items.find(q => q.questionId === id)!;
+      note.favorite = favorite;
+      return note;
+    });
+    const modal = new LearningSetupModal(app, null, 'quiz', '', null, folder);
+    const root = new FakeEl('div');
+    (modal as any).contentEl = root;
+    const result = modal.openAndWait();
+    (modal as any).renderContent();
+    const button = (text: string) => root.all().find(el => el.tag === 'button' && el.text.includes(text))!;
+    const inputs = (type: string) => root.all().filter(el => el.attrs.type === type);
+    const check = (el: FakeEl) => { el.checked = true; el.fire('change'); };
+    button('즐겨찾기').fire('click');
+    await flush();
+    return { root, modal, button, inputs, check, result, items, list, save, toggle, openFile };
+  }
+
+  it('searches titles across folders and compares single, multiple and written answers locally', async () => {
+    const { root, modal, button, inputs, check, result, items, list, save, toggle } = await setup();
+    const original = JSON.stringify(items);
+    const markdown = jest.spyOn(MarkdownRenderer, 'renderMarkdown').mockClear();
+    expect(list).toHaveBeenCalledWith(folder);
+    expect(root.fullText).not.toContain('해제한 문제');
+    expect(root.fullText).toContain('오류.md');
+    expect(root.all().filter(el => el.tag === 'strong').map(el => el.text)).toEqual(['01', '02']);
+    expect(button('다시 풀기').disabled).toBe(true);
+    check(inputs('checkbox')[0]);
+    const search = inputs('search')[0];
+    search.value = 'sql';
+    search.fire('input');
+    expect(inputs('checkbox')).toHaveLength(1);
+    expect(root.fullText).not.toContain('배열의 길이');
+    check(inputs('checkbox')[0]);
+    search.value = '';
+    search.fire('input');
+    check(inputs('checkbox')[2]);
+    button('3문제 다시 풀기').fire('click');
+    await flush();
+    (modal as any).renderContent(); // delayed discovery of Socratic records
+    expect(root.fullText).toContain('1 / 3');
+    expect(root.fullText).toContain('a = [12,8,5,7]');
+    expect(root.fullText).not.toMatch(/과거 답변|피드백|비공개|SQL|힌트|다음 문제/);
+    expect(button('비교').disabled).toBe(true);
+    expect(inputs('radio')).toHaveLength(2);
+    check(inputs('radio')[1]);
+    expect(root.fullText).not.toContain('과거 답변');
+    button('비교').fire('click');
+    expect(root.fullText).toContain('이번 답안 B');
+    expect(root.fullText).toContain('과거 답변 01/1');
+    expect(root.fullText).toContain('피드백 01/1');
+    button('다음 문제').fire('click');
+    expect(root.fullText).toContain('2 / 3');
+    expect(root.fullText).not.toMatch(/과거 답변|피드백/);
+    inputs('checkbox').forEach(check);
+    button('비교').fire('click');
+    expect(root.fullText).toContain('이번 답안 A, B');
+    button('다음 문제').fire('click');
+    expect(root.fullText).toContain('3 / 3');
+    const input = root.all().find(el => el.tag === 'textarea')!;
+    input.value = '  ';
+    input.fire('input');
+    button('비교').fire('click');
+    expect(root.fullText).not.toContain('피드백');
+    input.value = '![[노트]]\n  print(1)';
+    input.fire('input');
+    button('비교').fire('click');
+    expect(root.fullText).toContain(input.value);
+    expect(root.fullText).toContain('피드백 02/3');
+    button('완료').fire('click');
+    await expect(result).resolves.toBeNull();
+    expect(markdown).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(toggle).not.toHaveBeenCalled();
+    expect(JSON.stringify(items)).toBe(original);
+  });
+
+  it('removes only the favorite and opens the exact note for a malformed file', async () => {
+    const { root, button, result, toggle, openFile } = await setup();
+    const remove = button('해제');
+    remove.fire('click');
+    remove.fire('click');
+    await flush();
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(toggle).toHaveBeenCalledWith(folder, '01/1', false);
+    expect(root.fullText).not.toContain('배열의 길이');
+    root.all().find(el => el.attrs['aria-label']?.includes('오류.md 노트 열기'))!.fire('click');
+    await expect(result).resolves.toBeNull();
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ path: '수업/복습/오류.md' }));
+  });
+
+  it('rechecks selected files before replay and drops a missing question', async () => {
+    const { root, inputs, button, check, list } = await setup();
+    check(inputs('checkbox')[0]);
+    list.mockResolvedValueOnce({ items: [], invalidPaths: [] });
+    button('다시 풀기').fire('click');
+    await flush();
+    expect(root.fullText).not.toContain('배열의 길이');
+    expect(button('다시 풀기').disabled).toBe(true);
   });
 });

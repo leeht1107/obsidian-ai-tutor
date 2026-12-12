@@ -8,6 +8,7 @@ import type { App, EventRef } from 'obsidian';
 import { Notice, TFile } from 'obsidian';
 import * as path from 'path';
 
+import { DEFAULT_QUESTION_BANK_FOLDER, isQuestionBankPath } from '../../core/learning/questionBank';
 import { getVaultPath, isPathWithinVault, normalizePathForFilesystem } from '../../utils/path';
 import { MentionDropdownController } from './file-context/mention/MentionDropdownController';
 import { FileContextState } from './file-context/state/FileContextState';
@@ -21,6 +22,7 @@ function isVaultFileCandidate(value: unknown): value is TFile {
 /** Callbacks for file context interactions. */
 export interface FileContextCallbacks {
   getExcludedTags: () => string[];
+  getQuestionBankFolder?: () => string;
   onChipsChanged?: () => void;
   getExternalContexts?: () => string[];
 }
@@ -197,7 +199,7 @@ export class FileContextManager {
   /** Auto-attaches the currently focused file (for new sessions). */
   autoAttachActiveFile() {
     const activeFile = this.app.workspace.getActiveFile();
-    if (activeFile && !this.hasExcludedTag(activeFile)) {
+    if (activeFile && !this.isBankNote(activeFile) && !this.hasExcludedTag(activeFile)) {
       const normalizedPath = this.normalizePathForVault(activeFile.path);
       if (normalizedPath) {
         this.currentNotePath = normalizedPath;
@@ -224,6 +226,8 @@ export class FileContextManager {
 
   /** Handles file open event. */
   handleFileOpen(file: TFile) {
+    // Opening an answer for reference should not change the chat's material.
+    if (this.isBankNote(file)) return;
     const normalizedPath = this.normalizePathForVault(file.path);
     if (!normalizedPath) return;
 
@@ -448,6 +452,10 @@ export class FileContextManager {
    */
   preScanExternalContexts(): void {
     this.mentionDropdown.preScanExternalContexts();
+  }
+
+  private isBankNote(file: TFile): boolean {
+    return isQuestionBankPath(file.path, this.callbacks.getQuestionBankFolder?.() ?? DEFAULT_QUESTION_BANK_FOLDER);
   }
 
   private hasExcludedTag(file: TFile): boolean {

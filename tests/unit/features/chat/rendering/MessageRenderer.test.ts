@@ -2,8 +2,15 @@
  * Tests for MessageRenderer - Stored Message Rendering
  */
 
+import type { App } from 'obsidian';
+import { Notice, TFile } from 'obsidian';
+
+import { type BankItem, questionBank } from '@/core/learning/questionBank';
+import { buildQuizSnapshot } from '@/core/learning/records';
 import type { ChatMessage } from '@/core/types';
 import { MessageRenderer, renderLearningRecordActions } from '@/features/chat/rendering/MessageRenderer';
+import { QuestionBankActions } from '@/features/chat/rendering/QuestionBankActions';
+import { ChatState } from '@/features/chat/state/ChatState';
 import {
   renderStoredAsyncSubagent,
   renderStoredSubagent,
@@ -54,9 +61,10 @@ function createMockElement() {
       children.push(child);
       return child;
     },
-    createEl: (tag: string, opts?: { cls?: string; text?: string }) => {
+    createEl: (tag: string, opts?: { cls?: string; text?: string; attr?: Record<string, string> }) => {
       const child = createMockElement();
       child.tagName = tag.toUpperCase();
+      child.attr = opts?.attr;
       if (opts?.cls) child.addClass(opts.cls);
       if (opts?.text) child.textContent = opts.text;
       children.push(child);
@@ -262,5 +270,114 @@ describe('learning record actions', () => {
     expect(all.some((el) => el.hasClass('ocop-learning-record-save-btn'))).toBe(true);
     expect(all.some((el) => el.hasClass('ocop-quiz-answer-btn'))).toBe(false);
     expect(all.some((el) => el.hasClass('ocop-quiz-progress-fill'))).toBe(false);
+  });
+});
+
+describe('question bank on replay', () => {
+  const folder = '수업/내 문제';
+  const path = folder + '/파이썬/배열.md';
+
+  function setup(pending = false) {
+    const openFile = jest.fn();
+    const file = Object.assign(new TFile(), { path });
+    const app = {
+      vault: { getAbstractFileByPath: (p: string) => p === path ? file : null },
+      workspace: { getLeaf: () => ({ openFile }) },
+    } as unknown as App;
+    const bank = questionBank(app);
+    const items: BankItem[] = [];
+    const list = jest.spyOn(bank, 'list').mockResolvedValue({ items, invalidPaths: [] });
+    const save = jest.spyOn(bank, 'save').mockImplementation(async (_, question) => {
+      const saved = { ...question, path, favorite: true };
+      items.push(saved);
+      return saved;
+    });
+    const toggle = jest.spyOn(bank, 'setFavorite').mockImplementation(async (_, id, favorite) => {
+      items[0] = { ...items[0], favorite };
+      return items[0];
+    });
+
+    const state = new ChatState();
+    state.currentConversationId = 'c';
+    const session = {
+      learningSessionId: 'start', totalQuestions: 3, scopeLabel: '파이썬', sourcePaths: ['파이썬/배열.md'],
+    };
+    const options = [{ label: 'A', text: '0' }, { label: 'B', text: '1' }];
+    state.messages = [
+      { id: 'start', role: 'user', content: '/quiz', timestamp: 1 },
+      { id: 'q2', role: 'assistant', content: '## 2/3번 문제\n\n#### 배열의 시작은?\n\nA. 0\nB. 1', timestamp: 2,
+        quizQuestion: { current: 2, total: 3, freeText: false, multiSelect: false, options }, requestOutcome: 'completed' },
+      { id: 'a2', role: 'user', content: 'B', timestamp: 3 },
+      { id: 'g2', role: 'assistant', content: '### 정답 확인\n정답 A\n\n## 3/3번 문제\n\n#### 이유는?\n(자유 서술)', timestamp: 4,
+        quizQuestion: { current: 3, total: 3, freeText: true, multiSelect: false, options: [] }, requestOutcome: 'completed' },
+    ];
+    if (pending) {
+      state.quizSession = { ...session, currentQuestion: 3 };
+    } else {
+      const last: ChatMessage = {
+        id: 'g3', role: 'assistant', content: '### 정답 확인\n설명입니다.', timestamp: 6, quizQuestion: null, requestOutcome: 'completed',
+      };
+      state.messages.push({ id: 'a3', role: 'user', content: '서술', timestamp: 5 }, last);
+      last.learningSnapshot = buildQuizSnapshot({
+        session: { ...session, conversationId: 'c' }, messages: state.messages, completionMessageId: 'g3', now: 7,
+      });
+    }
+    const root = createMockElement();
+    const actions = new QuestionBankActions(app, state, () => folder);
+    const renderer = new MessageRenderer(app, createMockComponent() as any, root, actions);
+    jest.spyOn(renderer, 'renderContent').mockResolvedValue(undefined);
+    const render = async () => {
+      renderer.renderMessages(state.messages, () => '');
+      await Promise.resolve();
+    };
+    const flatten = (el: any): any[] => [el, ...el.children.flatMap(flatten)];
+    const button = (text: string) => flatten(root).find(el => el.textContent === text);
+    const click = (text: string) => button(text).addEventListener.mock.calls[0][1]();
+    return { render, button, click, list, save, toggle, openFile, items, state };
+  }
+
+  it('scans once for both grades and waits for the actual save before starring and opening the right note', async () => {
+    const { render, button, click, list, save, toggle, openFile, items } = setup();
+    await render();
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(list).toHaveBeenCalledWith(folder);
+    expect(button('☆ 3번 문제 즐겨찾기')).toBeDefined();
+    expect(button('2번 노트 열기')).toBeUndefined();
+    const pending = click('☆ 2번 문제 즐겨찾기');
+    expect(button('★ 2번 문제 즐겨찾기')).toBeUndefined();
+    await click('☆ 2번 문제 즐겨찾기');
+    await pending;
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith(folder, expect.objectContaining({
+      number: 2, answer: 'B', feedback: '### 정답 확인\n정답 A', sourcePaths: ['파이썬/배열.md'],
+    }));
+    await render();
+    expect(button('★ 2번 문제 즐겨찾기').attr['aria-pressed']).toBe('true');
+    await click('2번 노트 열기');
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ path }));
+    await click('★ 2번 문제 즐겨찾기');
+    expect(toggle).toHaveBeenCalledWith(folder, items[0].questionId, false);
+    expect(button('2번 노트 열기')).toBeDefined();
+    await click('☆ 2번 문제 즐겨찾기');
+    expect(toggle).toHaveBeenCalledWith(folder, items[0].questionId, true);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores a pending session without showing a star for failed saves or interrupted turns', async () => {
+    const { render, button, click, save, list, state } = setup(true);
+    save.mockRejectedValueOnce(new Error('저장할 수 없습니다.'));
+    await render();
+    await click('☆ 2번 문제 즐겨찾기');
+    expect((Notice as any).messages).toContain('저장할 수 없습니다.');
+    expect(button('2번 노트 열기')).toBeUndefined();
+    expect(button('☆ 2번 문제 즐겨찾기').attr['aria-pressed']).toBe('false');
+    list.mockRejectedValueOnce(new Error('읽기 실패'));
+    await render();
+    expect(button('☆ 2번 문제 즐겨찾기')).toBeUndefined();
+    await click('2번 즐겨찾기 다시 확인');
+    expect(button('☆ 2번 문제 즐겨찾기')).toBeDefined();
+    state.messages[3].requestOutcome = 'interrupted';
+    await render();
+    expect(button('☆ 2번 문제 즐겨찾기')).toBeUndefined();
   });
 });

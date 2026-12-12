@@ -1421,6 +1421,70 @@ var init_models = __esm({
   }
 });
 
+// src/core/learning/records/paths.ts
+function normalizeVaultPath(input) {
+  const raw = input.replace(/\\/g, "/").trim();
+  if (!raw || raw.startsWith("/") || /^[a-zA-Z]:/.test(raw) || raw.includes("\0")) return null;
+  const parts = [];
+  for (const part of raw.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") return null;
+    parts.push(part);
+  }
+  return parts.length > 0 ? parts.join("/") : null;
+}
+function isInsideFolder(path21, folder) {
+  return path21.startsWith(`${folder}/`);
+}
+function sanitizeFileName(name, fallback = "\uD559\uC2B5 \uAE30\uB85D") {
+  const base = name.replace(/\.md$/i, "").replace(ILLEGAL_FILE_CHARS, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "");
+  const bounded = Array.from(base || fallback).slice(0, 80).join("").trim();
+  return `${bounded || fallback}.md`;
+}
+function resolveRecordPath(folder, fileName) {
+  const normalizedFolder = normalizeVaultPath(folder);
+  if (!normalizedFolder) return null;
+  if (/[\\/]/.test(fileName) || fileName.includes("\0")) return null;
+  const safe = sanitizeFileName(fileName);
+  const path21 = normalizeVaultPath(`${normalizedFolder}/${safe}`);
+  return path21 && isInsideFolder(path21, normalizedFolder) ? path21 : null;
+}
+function sha256(text) {
+  return (0, import_crypto.createHash)("sha256").update(text, "utf8").digest("hex");
+}
+function utf8Bytes(text) {
+  return Buffer.byteLength(text, "utf8");
+}
+var import_crypto, ILLEGAL_FILE_CHARS;
+var init_paths = __esm({
+  "src/core/learning/records/paths.ts"() {
+    import_crypto = require("crypto");
+    ILLEGAL_FILE_CHARS = /[\\/:*?"<>|#^[\]\0-\x1f]/g;
+  }
+});
+
+// src/core/learning/questionBank/folder.ts
+function normalizeQuestionBankFolder(input) {
+  if (typeof input !== "string" || /(^|[\\/])\s*\./.test(input)) return null;
+  const path21 = normalizeVaultPath(input);
+  if (!path21 || /[:*?"<>|\x00-\x1f]/.test(path21)) return null;
+  return path21.split("/").some((part) => part.trim() !== part || part.endsWith(".")) ? null : path21;
+}
+function isQuestionBankPath(path21, folder = DEFAULT_QUESTION_BANK_FOLDER) {
+  var _a, _b;
+  const root = (_a = normalizeQuestionBankFolder(folder)) != null ? _a : DEFAULT_QUESTION_BANK_FOLDER;
+  const target = (_b = normalizeVaultPath(path21)) == null ? void 0 : _b.normalize().toLowerCase();
+  const normalized = root.normalize().toLowerCase();
+  return !!target && (target === normalized || isInsideFolder(target, normalized));
+}
+var DEFAULT_QUESTION_BANK_FOLDER;
+var init_folder = __esm({
+  "src/core/learning/questionBank/folder.ts"() {
+    init_paths();
+    DEFAULT_QUESTION_BANK_FOLDER = "AI Tutor/\uBB38\uC81C\uC740\uD589";
+  }
+});
+
 // src/core/types/settings.ts
 function getDefaultBlockedCommands() {
   return {
@@ -1443,6 +1507,7 @@ function getBashToolBlockedCommands(commands) {
 var UNIX_BLOCKED_COMMANDS, WINDOWS_BLOCKED_COMMANDS, DEFAULT_SETTINGS;
 var init_settings = __esm({
   "src/core/types/settings.ts"() {
+    init_folder();
     init_models();
     UNIX_BLOCKED_COMMANDS = [
       "\\brm\\s+-rf\\b",
@@ -1509,6 +1574,7 @@ var init_settings = __esm({
       excludedTags: [],
       mediaFolder: "",
       learningRecordsFolder: ".ai-tutor/learning-records",
+      questionBankFolder: DEFAULT_QUESTION_BANK_FOLDER,
       environmentVariables: "",
       envSnippets: [],
       systemPrompt: "",
@@ -3485,15 +3551,15 @@ function isPluginOwnedSkill(content) {
 }
 function writeBundledSkill(root, name, body) {
   const file = path17.join(root, name, "SKILL.md");
-  if (fs14.existsSync(file) && !isPluginOwnedSkill(fs14.readFileSync(file, "utf-8"))) return "kept";
-  if (!fs14.existsSync(file) && fs14.existsSync(path17.join(root, name))) return "kept";
-  fs14.mkdirSync(path17.dirname(file), { recursive: true });
-  fs14.writeFileSync(file, `${body}${OWNERSHIP_MARKER}`, "utf-8");
+  if (fs15.existsSync(file) && !isPluginOwnedSkill(fs15.readFileSync(file, "utf-8"))) return "kept";
+  if (!fs15.existsSync(file) && fs15.existsSync(path17.join(root, name))) return "kept";
+  fs15.mkdirSync(path17.dirname(file), { recursive: true });
+  fs15.writeFileSync(file, `${body}${OWNERSHIP_MARKER}`, "utf-8");
   return "written";
 }
 function isObsidianSkillsInstalled(app, providerId) {
   const root = resolveAutoRoot(app, providerId);
-  return root !== null && BUILT_IN_SKILLS.every((name) => fs14.existsSync(path17.join(root, name, "SKILL.md")));
+  return root !== null && BUILT_IN_SKILLS.every((name) => fs15.existsSync(path17.join(root, name, "SKILL.md")));
 }
 function getInstalledSkills(app, providerId) {
   const globalRoot = providerGlobalSkillsRoot(providerId);
@@ -3517,20 +3583,20 @@ function getInstalledSkills(app, providerId) {
 }
 function loadSkillsFromPath(skillsBasePath, isGlobal) {
   const skills = [];
-  if (!fs14.existsSync(skillsBasePath)) {
+  if (!fs15.existsSync(skillsBasePath)) {
     return skills;
   }
   try {
-    const entries = fs14.readdirSync(skillsBasePath, { withFileTypes: true });
+    const entries = fs15.readdirSync(skillsBasePath, { withFileTypes: true });
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       if (entry.name.startsWith(STAGING_PREFIX) || entry.name.startsWith(REPLACING_PREFIX) || entry.name.startsWith(REPLACED_PREFIX)) continue;
       const skillDir = path17.join(skillsBasePath, entry.name);
       const skillFilePath = path17.join(skillDir, "SKILL.md");
-      if (!fs14.existsSync(skillFilePath)) continue;
+      if (!fs15.existsSync(skillFilePath)) continue;
       let description = "";
       try {
-        const content = fs14.readFileSync(skillFilePath, "utf-8");
+        const content = fs15.readFileSync(skillFilePath, "utf-8");
         const descMatch = content.match(/^---\s*[\s\S]*?description:\s*([^\r\n]+)/);
         if (descMatch && descMatch[1]) {
           description = descMatch[1].trim();
@@ -3556,7 +3622,7 @@ async function removeSkill(app, skillName, providerId, host, skillPath) {
     const parent = path17.resolve(path17.dirname(skillPath));
     skillsRoot = path17.basename(skillPath) === skillName && listedRoots(app, providerId).includes(parent) ? parent : null;
     if (!skillsRoot) {
-      new import_obsidian29.Notice(`Skill "${skillName}" is not in this provider's skills folder`);
+      new import_obsidian31.Notice(`Skill "${skillName}" is not in this provider's skills folder`);
       return false;
     }
   }
@@ -3571,12 +3637,12 @@ async function removeSkill(app, skillName, providerId, host, skillPath) {
   }
   try {
     const skillPath2 = path17.join(skillsRoot, skillName);
-    if (!fs14.existsSync(skillPath2)) {
-      new import_obsidian29.Notice(`Skill "${skillName}" not found`);
+    if (!fs15.existsSync(skillPath2)) {
+      new import_obsidian31.Notice(`Skill "${skillName}" not found`);
       return false;
     }
-    fs14.rmSync(skillPath2, { recursive: true });
-    new import_obsidian29.Notice(`Skill "${skillName}" removed`);
+    fs15.rmSync(skillPath2, { recursive: true });
+    new import_obsidian31.Notice(`Skill "${skillName}" removed`);
     return true;
   } catch (error) {
     console.error(`Failed to remove skill "${skillName}":`, error);
@@ -3598,7 +3664,7 @@ async function installObsidianSkills(app, providerId, host) {
       writeBundledSkill(skillsBasePath, "obsidian-markdown", OBSIDIAN_MARKDOWN_SKILL),
       writeBundledSkill(skillsBasePath, "json-canvas", JSON_CANVAS_SKILL)
     ].filter((result) => result === "kept").length;
-    new import_obsidian29.Notice(kept > 0 ? `\uAC19\uC740 \uC774\uB984\uC758 \uC2A4\uD0AC\uC774 \uC774\uBBF8 \uC788\uC5B4 ${kept}\uAC1C\uB294 \uADF8\uB300\uB85C \uB450\uC5C8\uC2B5\uB2C8\uB2E4.` : "\u2705 Obsidian \uC2A4\uD0AC\uC744 \uC124\uCE58\uD588\uC2B5\uB2C8\uB2E4.");
+    new import_obsidian31.Notice(kept > 0 ? `\uAC19\uC740 \uC774\uB984\uC758 \uC2A4\uD0AC\uC774 \uC774\uBBF8 \uC788\uC5B4 ${kept}\uAC1C\uB294 \uADF8\uB300\uB85C \uB450\uC5C8\uC2B5\uB2C8\uB2E4.` : "\u2705 Obsidian \uC2A4\uD0AC\uC744 \uC124\uCE58\uD588\uC2B5\uB2C8\uB2E4.");
     return true;
   } catch (error) {
     console.error("Failed to install Obsidian Skills:", error);
@@ -3626,12 +3692,12 @@ async function uninstallObsidianSkills(app, providerId, host) {
   try {
     for (const name of BUILT_IN_SKILLS) {
       const file = path17.join(skillsBasePath, name, "SKILL.md");
-      if (!fs14.existsSync(file) || !isPluginOwnedSkill(fs14.readFileSync(file, "utf-8"))) continue;
-      fs14.rmSync(file);
+      if (!fs15.existsSync(file) || !isPluginOwnedSkill(fs15.readFileSync(file, "utf-8"))) continue;
+      fs15.rmSync(file);
       const dir = path17.join(skillsBasePath, name);
-      if (fs14.readdirSync(dir).length === 0) fs14.rmdirSync(dir);
+      if (fs15.readdirSync(dir).length === 0) fs15.rmdirSync(dir);
     }
-    new import_obsidian29.Notice("Obsidian Skills removed");
+    new import_obsidian31.Notice("Obsidian Skills removed");
     return true;
   } catch (error) {
     console.error("Failed to uninstall Obsidian Skills:", error);
@@ -3646,7 +3712,7 @@ async function uninstallObsidianSkills(app, providerId, host) {
 }
 async function getRepoDefaultBranch(owner, repo) {
   try {
-    const response = await (0, import_obsidian29.requestUrl)({
+    const response = await (0, import_obsidian31.requestUrl)({
       url: `https://api.github.com/repos/${owner}/${repo}`,
       throw: false
     });
@@ -3661,7 +3727,7 @@ async function getRepoDefaultBranch(owner, repo) {
 }
 async function checkRawUrl(url) {
   try {
-    const res = await (0, import_obsidian29.requestUrl)({ url, throw: false });
+    const res = await (0, import_obsidian31.requestUrl)({ url, throw: false });
     return res.status === 200;
   } catch (e) {
     return false;
@@ -3743,7 +3809,7 @@ async function collectFolderFiles(folder, listDir, maxFiles = MAX_SKILL_FILES) {
 }
 async function listGitHubDir(folder, dirPath) {
   const url = `https://api.github.com/repos/${folder.owner}/${folder.repo}/contents/${dirPath}?ref=${folder.ref}`;
-  const response = await (0, import_obsidian29.requestUrl)({ url, throw: false });
+  const response = await (0, import_obsidian31.requestUrl)({ url, throw: false });
   if (response.status === 403 || response.status === 429) {
     throw new Error("GitHub is rate-limiting this computer. Wait an hour, or install the skill folder by hand.");
   }
@@ -3756,13 +3822,13 @@ async function listGitHubDir(folder, dirPath) {
 }
 async function installSkillFolder(folder, providerId, vaultPath) {
   var _a, _b, _c;
-  new import_obsidian29.Notice(`Reading ${folder.dir}...`);
+  new import_obsidian31.Notice(`Reading ${folder.dir}...`);
   const files = await collectFolderFiles(folder, (dirPath) => listGitHubDir(folder, dirPath));
   const manifestFile = files.find((file) => file.relativePath === "SKILL.md");
   if (((_a = manifestFile.size) != null ? _a : 0) > MAX_SKILL_BYTES) {
     throw new Error(`That folder's SKILL.md is too large to install (limit ${Math.round(MAX_SKILL_BYTES / 1024 / 1024)} MB).`);
   }
-  const manifest = await (0, import_obsidian29.requestUrl)({ url: manifestFile.downloadUrl, throw: false });
+  const manifest = await (0, import_obsidian31.requestUrl)({ url: manifestFile.downloadUrl, throw: false });
   if (manifest.status !== 200) throw new Error(`Failed to download SKILL.md (status ${manifest.status}).`);
   if (manifest.arrayBuffer.byteLength > MAX_SKILL_BYTES) {
     throw new Error(`That folder's SKILL.md is too large to install (limit ${Math.round(MAX_SKILL_BYTES / 1024 / 1024)} MB).`);
@@ -3772,24 +3838,24 @@ async function installSkillFolder(folder, providerId, vaultPath) {
   const skillName = (declaredName || folder.dir.split("/").pop() || "unknown-skill").replace(/[^a-zA-Z0-9-_]/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "unknown-skill";
   const skillsRoot = providerSkillsRoot(vaultPath, providerId);
   const skillDir = path17.join(skillsRoot, skillName);
-  if (fs14.existsSync(skillDir) && !fs14.existsSync(path17.join(skillDir, FOLDER_INSTALL_MARKER))) {
+  if (fs15.existsSync(skillDir) && !fs15.existsSync(path17.join(skillDir, FOLDER_INSTALL_MARKER))) {
     throw new Error(`"${skillName}" already exists and was not installed by this plugin. Remove that folder first if you want to replace it.`);
   }
   const backupDir = path17.join(skillsRoot, `${REPLACING_PREFIX}${skillName}`);
-  if (fs14.existsSync(backupDir)) {
-    if (!fs14.existsSync(skillDir)) {
-      fs14.renameSync(backupDir, skillDir);
+  if (fs15.existsSync(backupDir)) {
+    if (!fs15.existsSync(skillDir)) {
+      fs15.renameSync(backupDir, skillDir);
     } else {
       throw new Error(`An earlier install of "${skillName}" was interrupted and left a copy in "${REPLACING_PREFIX}${skillName}". Move or delete that folder, then install again.`);
     }
   }
   const stagingDir = path17.join(skillsRoot, `${STAGING_PREFIX}${skillName}`);
-  if (fs14.existsSync(stagingDir)) {
+  if (fs15.existsSync(stagingDir)) {
     throw new Error(`A folder named "${STAGING_PREFIX}${skillName}" is already in the skills folder. Move or delete it, then install again.`);
   }
-  fs14.mkdirSync(stagingDir, { recursive: true });
+  fs15.mkdirSync(stagingDir, { recursive: true });
   try {
-    new import_obsidian29.Notice(`Downloading ${files.length} files...`);
+    new import_obsidian31.Notice(`Downloading ${files.length} files...`);
     let bytes = manifest.arrayBuffer.byteLength;
     for (const file of files) {
       const target = resolveSkillFilePath(stagingDir, file.relativePath);
@@ -3799,7 +3865,7 @@ async function installSkillFolder(folder, providerId, vaultPath) {
         if (bytes + ((_c = file.size) != null ? _c : 0) > MAX_SKILL_BYTES) {
           throw new Error(`That folder is too large to install as one skill (limit ${Math.round(MAX_SKILL_BYTES / 1024 / 1024)} MB).`);
         }
-        const response = await (0, import_obsidian29.requestUrl)({ url: file.downloadUrl, throw: false });
+        const response = await (0, import_obsidian31.requestUrl)({ url: file.downloadUrl, throw: false });
         if (response.status !== 200) {
           throw new Error(`Failed to download ${file.relativePath} (status ${response.status}).`);
         }
@@ -3809,36 +3875,36 @@ async function installSkillFolder(folder, providerId, vaultPath) {
           throw new Error(`That folder is too large to install as one skill (limit ${Math.round(MAX_SKILL_BYTES / 1024 / 1024)} MB).`);
         }
       }
-      fs14.mkdirSync(path17.dirname(target), { recursive: true });
-      fs14.writeFileSync(target, Buffer.from(body));
+      fs15.mkdirSync(path17.dirname(target), { recursive: true });
+      fs15.writeFileSync(target, Buffer.from(body));
     }
-    fs14.writeFileSync(
+    fs15.writeFileSync(
       path17.join(stagingDir, FOLDER_INSTALL_MARKER),
       `${folder.owner}/${folder.repo} ${folder.ref} ${folder.dir}
 `,
       "utf-8"
     );
-    const hadPrevious = fs14.existsSync(skillDir);
-    if (hadPrevious) fs14.renameSync(skillDir, backupDir);
+    const hadPrevious = fs15.existsSync(skillDir);
+    if (hadPrevious) fs15.renameSync(skillDir, backupDir);
     try {
-      fs14.renameSync(stagingDir, skillDir);
+      fs15.renameSync(stagingDir, skillDir);
     } catch (error) {
-      if (hadPrevious && !fs14.existsSync(skillDir)) fs14.renameSync(backupDir, skillDir);
+      if (hadPrevious && !fs15.existsSync(skillDir)) fs15.renameSync(backupDir, skillDir);
       throw error;
     }
     const replacedDir = path17.join(skillsRoot, `${REPLACED_PREFIX}${skillName}`);
     if (hadPrevious) {
-      if (!fs14.existsSync(replacedDir) || fs14.existsSync(path17.join(replacedDir, FOLDER_INSTALL_MARKER))) {
-        fs14.rmSync(replacedDir, { recursive: true, force: true });
-        fs14.renameSync(backupDir, replacedDir);
+      if (!fs15.existsSync(replacedDir) || fs15.existsSync(path17.join(replacedDir, FOLDER_INSTALL_MARKER))) {
+        fs15.rmSync(replacedDir, { recursive: true, force: true });
+        fs15.renameSync(backupDir, replacedDir);
       } else {
-        new import_obsidian29.Notice(`Your previous copy is in "${REPLACING_PREFIX}${skillName}" \u2014 "${REPLACED_PREFIX}${skillName}" was already taken.`);
+        new import_obsidian31.Notice(`Your previous copy is in "${REPLACING_PREFIX}${skillName}" \u2014 "${REPLACED_PREFIX}${skillName}" was already taken.`);
       }
     }
   } finally {
-    fs14.rmSync(stagingDir, { recursive: true, force: true });
+    fs15.rmSync(stagingDir, { recursive: true, force: true });
   }
-  new import_obsidian29.Notice(`\u2705 Skill "${skillName}" installed (${files.length} files).`);
+  new import_obsidian31.Notice(`\u2705 Skill "${skillName}" installed (${files.length} files).`);
   return true;
 }
 async function installSkillFromUrl(app, url, providerId, host) {
@@ -3866,7 +3932,7 @@ async function installSkillFromUrl(app, url, providerId, host) {
           rawUrl = rawUrl.replace(/\/$/, "") + "/SKILL.md";
         }
       } else {
-        new import_obsidian29.Notice("Searching for SKILL.md in repository...");
+        new import_obsidian31.Notice("Searching for SKILL.md in repository...");
         const foundUrl = await findSkillInRepo(url);
         if (foundUrl) {
           rawUrl = foundUrl;
@@ -3875,8 +3941,8 @@ async function installSkillFromUrl(app, url, providerId, host) {
         }
       }
     }
-    new import_obsidian29.Notice(`Downloading skill from ${rawUrl}...`);
-    const response = await (0, import_obsidian29.requestUrl)({ url: rawUrl });
+    new import_obsidian31.Notice(`Downloading skill from ${rawUrl}...`);
+    const response = await (0, import_obsidian31.requestUrl)({ url: rawUrl });
     if (response.status !== 200) {
       throw new Error(`Failed to download skill (Status: ${response.status}). Please check the URL.`);
     }
@@ -3894,11 +3960,11 @@ async function installSkillFromUrl(app, url, providerId, host) {
       throw new Error('Could not determine skill name. Please ensure the SKILL.md has a "name" field in frontmatter.');
     }
     const skillDir = path17.join(providerSkillsRoot(vaultPath, providerId), skillName);
-    if (!fs14.existsSync(skillDir)) {
-      fs14.mkdirSync(skillDir, { recursive: true });
+    if (!fs15.existsSync(skillDir)) {
+      fs15.mkdirSync(skillDir, { recursive: true });
     }
-    fs14.writeFileSync(path17.join(skillDir, "SKILL.md"), content, "utf-8");
-    new import_obsidian29.Notice(`\u2705 Skill "${skillName}" installed successfully!`);
+    fs15.writeFileSync(path17.join(skillDir, "SKILL.md"), content, "utf-8");
+    new import_obsidian31.Notice(`\u2705 Skill "${skillName}" installed successfully!`);
     return true;
   } catch (error) {
     console.error("Failed to install skill from URL:", error);
@@ -3914,11 +3980,11 @@ ${error instanceof Error ? (_a = error.stack) != null ? _a : error.message : Str
     return false;
   }
 }
-var fs14, import_obsidian29, os8, path17, OBSIDIAN_MARKDOWN_SKILL, JSON_CANVAS_SKILL, OWNERSHIP_MARKER, BUILT_IN_SKILLS, MAX_SKILL_FILES, MAX_SKILL_BYTES, MAX_SKILL_DIRS, FOLDER_INSTALL_MARKER, STAGING_PREFIX, REPLACING_PREFIX, REPLACED_PREFIX;
+var fs15, import_obsidian31, os8, path17, OBSIDIAN_MARKDOWN_SKILL, JSON_CANVAS_SKILL, OWNERSHIP_MARKER, BUILT_IN_SKILLS, MAX_SKILL_FILES, MAX_SKILL_BYTES, MAX_SKILL_DIRS, FOLDER_INSTALL_MARKER, STAGING_PREFIX, REPLACING_PREFIX, REPLACED_PREFIX;
 var init_ObsidianSkillsInstaller = __esm({
   "src/features/skills/ObsidianSkillsInstaller.ts"() {
-    fs14 = __toESM(require("fs"));
-    import_obsidian29 = require("obsidian");
+    fs15 = __toESM(require("fs"));
+    import_obsidian31 = require("obsidian");
     os8 = __toESM(require("os"));
     path17 = __toESM(require("path"));
     init_FailureReport();
@@ -4298,7 +4364,7 @@ function sha2562(data) {
 }
 function listFiles(dir, prefix = "") {
   const out = [];
-  for (const entry of fs15.readdirSync(dir, { withFileTypes: true })) {
+  for (const entry of fs16.readdirSync(dir, { withFileTypes: true })) {
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
       const inner = listFiles(path18.join(dir, entry.name), rel);
@@ -4315,51 +4381,51 @@ function matchesRecord(dir, files) {
   const present = listFiles(dir).filter((rel) => rel !== DOC_SKILL_MARKER).sort();
   const expected = Object.keys(files).sort();
   if (present.join("\n") !== expected.join("\n")) return false;
-  return expected.every((rel) => sha2562(fs15.readFileSync(path18.join(dir, rel))) === files[rel]);
+  return expected.every((rel) => sha2562(fs16.readFileSync(path18.join(dir, rel))) === files[rel]);
 }
 function installDocSkill(rootAbs, name, files, version, executables = []) {
   const staging = path18.join(rootAbs, `${STAGING_PREFIX2}${name}`);
-  if (fs15.existsSync(staging)) {
-    if (!fs15.existsSync(path18.join(staging, STAGING_OWNER))) throw new Error(`${staging} is not ours; left as is`);
+  if (fs16.existsSync(staging)) {
+    if (!fs16.existsSync(path18.join(staging, STAGING_OWNER))) throw new Error(`${staging} is not ours; left as is`);
     const extra = listFiles(staging).filter((rel) => rel !== STAGING_OWNER && rel !== DOC_SKILL_MARKER && !(rel in files));
     if (extra.length > 0) throw new Error(`${staging} holds files we did not write (${extra.slice(0, 3).join(", ")}); left as is`);
-    fs15.rmSync(staging, { recursive: true, force: true });
+    fs16.rmSync(staging, { recursive: true, force: true });
   }
-  fs15.mkdirSync(staging);
+  fs16.mkdirSync(staging);
   const finalDir = path18.join(rootAbs, name);
   try {
-    fs15.writeFileSync(path18.join(staging, STAGING_OWNER), version);
+    fs16.writeFileSync(path18.join(staging, STAGING_OWNER), version);
     for (const [rel, body] of Object.entries(files)) {
       const target = resolveSkillFilePath(staging, rel);
       if (!target) throw new Error(`unsafe path ${rel}`);
-      fs15.mkdirSync(path18.dirname(target), { recursive: true });
-      fs15.writeFileSync(target, body);
+      fs16.mkdirSync(path18.dirname(target), { recursive: true });
+      fs16.writeFileSync(target, body);
     }
     if (process.platform !== "win32") {
-      for (const rel of executables) fs15.chmodSync(path18.join(staging, rel), 493);
+      for (const rel of executables) fs16.chmodSync(path18.join(staging, rel), 493);
     }
-    fs15.writeFileSync(path18.join(staging, DOC_SKILL_MARKER), `${version}
+    fs16.writeFileSync(path18.join(staging, DOC_SKILL_MARKER), `${version}
 `);
-    if (fs15.existsSync(finalDir)) throw new Error(`${finalDir} appeared during install; left as is`);
-    fs15.renameSync(staging, finalDir);
+    if (fs16.existsSync(finalDir)) throw new Error(`${finalDir} appeared during install; left as is`);
+    fs16.renameSync(staging, finalDir);
   } catch (error) {
-    fs15.rmSync(staging, { recursive: true, force: true });
+    fs16.rmSync(staging, { recursive: true, force: true });
     throw error;
   }
-  fs15.rmSync(path18.join(finalDir, STAGING_OWNER), { force: true });
+  fs16.rmSync(path18.join(finalDir, STAGING_OWNER), { force: true });
 }
 function replaceDocSkill(rootAbs, name, files, version, executables) {
   const finalDir = path18.join(rootAbs, name);
   const old = path18.join(rootAbs, `${STAGING_PREFIX2}${name}-old`);
-  if (fs15.existsSync(old)) throw new Error(`${old} exists; left as is`);
-  fs15.renameSync(finalDir, old);
+  if (fs16.existsSync(old)) throw new Error(`${old} exists; left as is`);
+  fs16.renameSync(finalDir, old);
   try {
     installDocSkill(rootAbs, name, files, version, executables);
   } catch (error) {
-    if (!fs15.existsSync(finalDir)) fs15.renameSync(old, finalDir);
+    if (!fs16.existsSync(finalDir)) fs16.renameSync(old, finalDir);
     throw error;
   }
-  fs15.rmSync(old, { recursive: true, force: true });
+  fs16.rmSync(old, { recursive: true, force: true });
 }
 function legacyMarkdownRemoved(_vaultPath, _root, _name, evidence) {
   return evidence.legacyUser;
@@ -4372,17 +4438,17 @@ async function ensureRoot(input) {
   for (const name of MARKDOWN_SKILLS) {
     const rec = records[name];
     const file = path18.join(rootAbs, name, "SKILL.md");
-    const exists = fs15.existsSync(file);
+    const exists = fs16.existsSync(file);
     if ((rec == null ? void 0 : rec.state) === "removed" || (rec == null ? void 0 : rec.state) === "kept") continue;
     if ((rec == null ? void 0 : rec.state) === "installed") {
       if (!exists) records[name] = { ...rec, state: "removed" };
       continue;
     }
     if (exists) {
-      records[name] = { version: MARKDOWN_SKILLS_VERSION, state: isPluginOwnedSkill(fs15.readFileSync(file, "utf-8")) ? "installed" : "kept" };
+      records[name] = { version: MARKDOWN_SKILLS_VERSION, state: isPluginOwnedSkill(fs16.readFileSync(file, "utf-8")) ? "installed" : "kept" };
       continue;
     }
-    if (fs15.existsSync(path18.join(rootAbs, name))) {
+    if (fs16.existsSync(path18.join(rootAbs, name))) {
       records[name] = { version: MARKDOWN_SKILLS_VERSION, state: "kept" };
       continue;
     }
@@ -4403,10 +4469,10 @@ async function ensureRoot(input) {
   for (const name of DOC_SKILLS) {
     const rec = records[name];
     const dir = path18.join(rootAbs, name);
-    const exists = fs15.existsSync(dir);
+    const exists = fs16.existsSync(dir);
     if ((rec == null ? void 0 : rec.state) === "removed" || (rec == null ? void 0 : rec.state) === "kept") continue;
     try {
-      const unclear = [`${STAGING_PREFIX2}${name}-old`, `${REPLACING_PREFIX2}${name}`].find((f) => fs15.existsSync(path18.join(rootAbs, f)));
+      const unclear = [`${STAGING_PREFIX2}${name}-old`, `${REPLACING_PREFIX2}${name}`].find((f) => fs16.existsSync(path18.join(rootAbs, f)));
       if (unclear) {
         result.errors.push(`${name}: ${path18.join(root, unclear)} is left over; move or delete it, then press Install`);
         continue;
@@ -4418,7 +4484,7 @@ async function ensureRoot(input) {
         }
         const latest2 = await loadArchive();
         if (!latest2 || latest2.version === rec.version) continue;
-        if (!fs15.existsSync(path18.join(dir, DOC_SKILL_MARKER)) || !matchesRecord(dir, rec.files)) {
+        if (!fs16.existsSync(path18.join(dir, DOC_SKILL_MARKER)) || !matchesRecord(dir, rec.files)) {
           records[name] = { ...rec, state: "kept" };
           continue;
         }
@@ -4427,7 +4493,7 @@ async function ensureRoot(input) {
         continue;
       }
       if (exists) {
-        if (!fs15.existsSync(path18.join(dir, DOC_SKILL_MARKER))) {
+        if (!fs16.existsSync(path18.join(dir, DOC_SKILL_MARKER))) {
           records[name] = { version: "", state: "kept" };
           continue;
         }
@@ -4445,7 +4511,7 @@ async function ensureRoot(input) {
         result.pending.push(name);
         continue;
       }
-      fs15.mkdirSync(rootAbs, { recursive: true });
+      fs16.mkdirSync(rootAbs, { recursive: true });
       installDocSkill(rootAbs, name, latest.skills[name], latest.version, latest.executables[name]);
       records[name] = { version: latest.version, state: "installed", files: digestsOf(latest.skills[name]) };
       result.installed.push(name);
@@ -4456,15 +4522,15 @@ async function ensureRoot(input) {
   return result;
 }
 function docInstallLeftoverMessage(vaultPath, root, names) {
-  const blocked = names.filter((name) => fs15.existsSync(path18.join(vaultPath, root, name)) && !fs15.existsSync(path18.join(vaultPath, root, name, "SKILL.md")));
+  const blocked = names.filter((name) => fs16.existsSync(path18.join(vaultPath, root, name)) && !fs16.existsSync(path18.join(vaultPath, root, name, "SKILL.md")));
   if (blocked.length === 0) return null;
   return `${blocked.join(", ")}: \uAC19\uC740 \uC774\uB984\uC758 \uD3F4\uB354\uAC00 \uC774\uBBF8 \uC788\uACE0 \uB0B4\uC6A9\uC774 \uB2EC\uB77C \uB36E\uC5B4\uC4F0\uC9C0 \uC54A\uC558\uC5B4\uC694. ${blocked.map((name) => `${root}/${name}`).join(", ")} \uD3F4\uB354\uB97C \uB2E4\uB978 \uACF3\uC73C\uB85C \uC62E\uAE30\uAC70\uB098 \uC9C0\uC6B4 \uB4A4 \uB2E4\uC2DC \uC124\uCE58\uB97C \uB204\uB974\uC138\uC694.`;
 }
-var import_crypto4, fs15, path18, import_zlib, MARKDOWN_SKILLS, DOC_SKILLS, MARKDOWN_SKILLS_VERSION, DOC_SKILL_MARKER, STAGING_PREFIX2, REPLACING_PREFIX2, STAGING_OWNER, MAX_ARCHIVE_BYTES, MAX_UNPACKED_BYTES, MAX_FILES_PER_SKILL, BASE64, WINDOWS_DEVICE;
+var import_crypto4, fs16, path18, import_zlib, MARKDOWN_SKILLS, DOC_SKILLS, MARKDOWN_SKILLS_VERSION, DOC_SKILL_MARKER, STAGING_PREFIX2, REPLACING_PREFIX2, STAGING_OWNER, MAX_ARCHIVE_BYTES, MAX_UNPACKED_BYTES, MAX_FILES_PER_SKILL, BASE64, WINDOWS_DEVICE;
 var init_BundledSkills = __esm({
   "src/features/skills/BundledSkills.ts"() {
     import_crypto4 = require("crypto");
-    fs15 = __toESM(require("fs"));
+    fs16 = __toESM(require("fs"));
     path18 = __toESM(require("path"));
     import_zlib = require("zlib");
     init_ObsidianSkillsInstaller();
@@ -4488,12 +4554,12 @@ var LibreOfficeNoticeModal_exports = {};
 __export(LibreOfficeNoticeModal_exports, {
   LibreOfficeNoticeModal: () => LibreOfficeNoticeModal
 });
-var import_obsidian32, LibreOfficeNoticeModal;
+var import_obsidian34, LibreOfficeNoticeModal;
 var init_LibreOfficeNoticeModal = __esm({
   "src/ui/modals/LibreOfficeNoticeModal.ts"() {
-    import_obsidian32 = require("obsidian");
+    import_obsidian34 = require("obsidian");
     init_libreOffice();
-    LibreOfficeNoticeModal = class extends import_obsidian32.Modal {
+    LibreOfficeNoticeModal = class extends import_obsidian34.Modal {
       constructor(app, platform, actions) {
         super(app);
         this.platform = platform;
@@ -4510,7 +4576,7 @@ var init_LibreOfficeNoticeModal = __esm({
           cls: "setting-item-description",
           text: '"\uC5D0\uC774\uC804\uD2B8\uC5D0\uAC8C \uB9E1\uAE30\uAE30"\uB97C \uB204\uB974\uBA74 \uCC44\uD305 \uC785\uB825\uCC3D\uC5D0 \uC124\uCE58 \uC694\uCCAD\uC774 \uB4E4\uC5B4\uAC00\uC694. \uCC44\uD305 \uC704\uC758 Ask\uB97C Agent\uB85C \uBC14\uAFBC \uB4A4 \uBCF4\uB0B4\uAE30\uB97C \uB204\uB974\uC138\uC694.'
         });
-        new import_obsidian32.Setting(contentEl).addButton((button) => button.setButtonText("\uC5D0\uC774\uC804\uD2B8\uC5D0\uAC8C \uC124\uCE58 \uB9E1\uAE30\uAE30").setCta().onClick(async () => {
+        new import_obsidian34.Setting(contentEl).addButton((button) => button.setButtonText("\uC5D0\uC774\uC804\uD2B8\uC5D0\uAC8C \uC124\uCE58 \uB9E1\uAE30\uAE30").setCta().onClick(async () => {
           this.close();
           await this.actions.prefillChat(libreOfficeInstallPrompt(this.platform));
         })).addButton((button) => button.setButtonText("\uC9C1\uC811 \uC124\uCE58\uD558\uAE30 (\uC548\uB0B4\uC11C)").onClick(() => {
@@ -4554,7 +4620,7 @@ function createArchiveSource(deps) {
   let firstTry = true;
   const readCache = () => {
     try {
-      return fs17.existsSync(cacheFile) ? parseDocArchive(fs17.readFileSync(cacheFile), pin.sha256) : null;
+      return fs18.existsSync(cacheFile) ? parseDocArchive(fs18.readFileSync(cacheFile), pin.sha256) : null;
     } catch (e) {
       return null;
     }
@@ -4571,13 +4637,13 @@ function createArchiveSource(deps) {
       const body = await deps.fetchBytes(url);
       if (!body) throw new Error("no body");
       const archive = parseDocArchive(body, pin.sha256);
-      fs17.mkdirSync(deps.cacheDir, { recursive: true });
+      fs18.mkdirSync(deps.cacheDir, { recursive: true });
       const tmp = `${cacheFile}.${process.pid}.tmp`;
       try {
-        fs17.writeFileSync(tmp, body);
-        fs17.renameSync(tmp, cacheFile);
+        fs18.writeFileSync(tmp, body);
+        fs18.renameSync(tmp, cacheFile);
       } catch (error) {
-        fs17.rmSync(tmp, { force: true });
+        fs18.rmSync(tmp, { force: true });
         throw error;
       }
       failures = 0;
@@ -4605,10 +4671,10 @@ function createArchiveSource(deps) {
     }
   };
 }
-var fs17, path19, DOC_ARCHIVE, HOUR;
+var fs18, path19, DOC_ARCHIVE, HOUR;
 var init_docSkillsArchive = __esm({
   "src/features/skills/docSkillsArchive.ts"() {
-    fs17 = __toESM(require("fs"));
+    fs18 = __toESM(require("fs"));
     path19 = __toESM(require("path"));
     init_BundledSkills();
     DOC_ARCHIVE = {
@@ -4632,11 +4698,11 @@ __export(SecretMoveNoticeModal_exports, {
 function showSecretMoveNotice(app) {
   new SecretMoveNoticeModal(app).open();
 }
-var import_obsidian33, SecretMoveNoticeModal;
+var import_obsidian35, SecretMoveNoticeModal;
 var init_SecretMoveNoticeModal = __esm({
   "src/ui/modals/SecretMoveNoticeModal.ts"() {
-    import_obsidian33 = require("obsidian");
-    SecretMoveNoticeModal = class extends import_obsidian33.Modal {
+    import_obsidian35 = require("obsidian");
+    SecretMoveNoticeModal = class extends import_obsidian35.Modal {
       onOpen() {
         const { contentEl } = this;
         contentEl.empty();
@@ -4655,7 +4721,7 @@ var init_SecretMoveNoticeModal = __esm({
           text: "\uD55C \uAC00\uC9C0 \uB354 \uD655\uC778\uD574 \uC8FC\uC138\uC694. \uC9C0\uAE08\uAE4C\uC9C0 \uC774 \uAE08\uACE0\uB97C OneDrive\xB7Dropbox\xB7GitHub \uAC19\uC740 \uACF3\uC5D0 \uC62C\uB9B0 \uC801\uC774 \uC788\uB2E4\uBA74, \uC608\uC804 \uC0AC\uBCF8\uC774\uB098 \uBC84\uC804 \uAE30\uB85D \uC548\uC5D0\uB294 \uC778\uC99D \uC815\uBCF4\uAC00 \uADF8\uB300\uB85C \uB0A8\uC544 \uC788\uC2B5\uB2C8\uB2E4. \uBC29\uAE08\uC758 \uC774\uB3D9\uC740 \uC9C0\uAE08 \uD30C\uC77C\uB9CC \uC815\uB9AC\uD558\uBBC0\uB85C, \uADF8\uB7F0 \uC801\uC774 \uC788\uB2E4\uBA74 \uD574\uB2F9 \uD1A0\uD070\xB7API \uD0A4\uB97C \uBC1C\uAE09\uCC98\uC5D0\uC11C \uD3D0\uAE30\uD558\uACE0 \uC0C8\uB85C \uC7AC\uBC1C\uAE09\uBC1B\uC73C\uC2DC\uAE38 \uAD8C\uD569\uB2C8\uB2E4.",
           cls: "setting-item-description"
         });
-        new import_obsidian33.Setting(contentEl).addButton(
+        new import_obsidian35.Setting(contentEl).addButton(
           (button) => button.setButtonText("\uC54C\uACA0\uC2B5\uB2C8\uB2E4").setCta().onClick(() => this.close())
         );
       }
@@ -4671,11 +4737,11 @@ var AgyWebSearchNoticeModal_exports = {};
 __export(AgyWebSearchNoticeModal_exports, {
   AgyWebSearchNoticeModal: () => AgyWebSearchNoticeModal
 });
-var import_obsidian34, AgyWebSearchNoticeModal;
+var import_obsidian36, AgyWebSearchNoticeModal;
 var init_AgyWebSearchNoticeModal = __esm({
   "src/ui/modals/AgyWebSearchNoticeModal.ts"() {
-    import_obsidian34 = require("obsidian");
-    AgyWebSearchNoticeModal = class extends import_obsidian34.Modal {
+    import_obsidian36 = require("obsidian");
+    AgyWebSearchNoticeModal = class extends import_obsidian36.Modal {
       onOpen() {
         const { contentEl } = this;
         contentEl.empty();
@@ -4683,7 +4749,7 @@ var init_AgyWebSearchNoticeModal = __esm({
         contentEl.createEl("p", {
           text: "Agy\uB294 \uC694\uCCAD\uB9C8\uB2E4 Web \uAC80\uC0C9\uC744 \uB044\uB294 \uAE30\uB2A5\uC774 \uC5C6\uC5B4\uC694. \uC785\uB825\uCC3D \uC544\uB798 Web \uC2A4\uC704\uCE58\uAC00 \uAEBC\uC838 \uC788\uC5B4\uB3C4 Agy\uB294 \uD544\uC694\uD558\uBA74 \uC778\uD130\uB137\uC744 \uAC80\uC0C9\uD560 \uC218 \uC788\uC5B4\uC694."
         });
-        new import_obsidian34.Setting(contentEl).addButton((button) => button.setButtonText("\uD655\uC778").setCta().onClick(() => this.close()));
+        new import_obsidian36.Setting(contentEl).addButton((button) => button.setButtonText("\uD655\uC778").setCta().onClick(() => this.close()));
       }
       onClose() {
         this.contentEl.empty();
@@ -4698,7 +4764,7 @@ __export(main_exports, {
   default: () => ObsidianCopilotPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian35 = require("obsidian");
+var import_obsidian37 = require("obsidian");
 var os10 = __toESM(require("os"));
 var path20 = __toESM(require("path"));
 
@@ -4711,7 +4777,7 @@ var COPILOT_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100
 
 // src/core/agent/CopilotBridgeService.ts
 var import_child_process6 = require("child_process");
-var import_crypto = require("crypto");
+var import_crypto2 = require("crypto");
 var fs8 = __toESM(require("fs"));
 var os4 = __toESM(require("os"));
 var path9 = __toESM(require("path"));
@@ -5550,7 +5616,7 @@ User: ${injectedPrompt}`;
   }
   ensureSessionId() {
     if (!this.sessionId) {
-      this.sessionId = (0, import_crypto.randomUUID)();
+      this.sessionId = (0, import_crypto2.randomUUID)();
     }
     return this.sessionId;
   }
@@ -6557,7 +6623,7 @@ ${remedy}`;
 };
 
 // src/core/images/imageCache.ts
-var import_crypto2 = require("crypto");
+var import_crypto3 = require("crypto");
 var fs9 = __toESM(require("fs"));
 var path10 = __toESM(require("path"));
 init_path();
@@ -6572,7 +6638,7 @@ function ensureImageCacheDir(app) {
 function saveImageToCache(app, buffer, mediaType, preferredName) {
   const cacheDir = ensureImageCacheDir(app);
   if (!cacheDir) return null;
-  const hash = (0, import_crypto2.createHash)("sha256").update(buffer).digest("hex");
+  const hash = (0, import_crypto3.createHash)("sha256").update(buffer).digest("hex");
   const ext = getExtension(mediaType, preferredName);
   const filename = `${hash}${ext}`;
   const relPath = path10.posix.join(IMAGE_CACHE_DIR, filename);
@@ -6634,6 +6700,9 @@ function getExtension(mediaType, preferredName) {
   const subtype = mediaType.split("/")[1] || "png";
   return `.${subtype === "jpeg" ? "jpg" : subtype}`;
 }
+
+// src/main.ts
+init_folder();
 
 // src/core/learning/records/types.ts
 var LEARNING_RECORD_FORMAT_VERSION = 1;
@@ -6738,44 +6807,8 @@ function canContinueRecord(summary) {
   return summary.remainingQuestions > 0;
 }
 
-// src/core/learning/records/paths.ts
-var import_crypto3 = require("crypto");
-function normalizeVaultPath(input) {
-  const raw = input.replace(/\\/g, "/").trim();
-  if (!raw || raw.startsWith("/") || /^[a-zA-Z]:/.test(raw) || raw.includes("\0")) return null;
-  const parts = [];
-  for (const part of raw.split("/")) {
-    if (!part || part === ".") continue;
-    if (part === "..") return null;
-    parts.push(part);
-  }
-  return parts.length > 0 ? parts.join("/") : null;
-}
-function isInsideFolder(path21, folder) {
-  return path21.startsWith(`${folder}/`);
-}
-var ILLEGAL_FILE_CHARS = /[\\/:*?"<>|#^[\]\0-\x1f]/g;
-function sanitizeFileName(name, fallback = "\uD559\uC2B5 \uAE30\uB85D") {
-  const base = name.replace(/\.md$/i, "").replace(ILLEGAL_FILE_CHARS, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "");
-  const bounded = Array.from(base || fallback).slice(0, 80).join("").trim();
-  return `${bounded || fallback}.md`;
-}
-function resolveRecordPath(folder, fileName) {
-  const normalizedFolder = normalizeVaultPath(folder);
-  if (!normalizedFolder) return null;
-  if (/[\\/]/.test(fileName) || fileName.includes("\0")) return null;
-  const safe = sanitizeFileName(fileName);
-  const path21 = normalizeVaultPath(`${normalizedFolder}/${safe}`);
-  return path21 && isInsideFolder(path21, normalizedFolder) ? path21 : null;
-}
-function sha256(text) {
-  return (0, import_crypto3.createHash)("sha256").update(text, "utf8").digest("hex");
-}
-function utf8Bytes(text) {
-  return Buffer.byteLength(text, "utf8");
-}
-
 // src/core/learning/records/context.ts
+init_paths();
 var RecordBudgetError = class extends Error {
   constructor(totalBytes) {
     super(`\uC120\uD0DD\uD55C \uD559\uC2B5 \uAE30\uB85D\uC774 ${Math.ceil(MAX_SELECTED_RECORD_BYTES / 1024)}KiB \uD55C\uB3C4\uB97C \uB118\uC2B5\uB2C8\uB2E4 (${Math.ceil(totalBytes / 1024)}KiB). \uAE30\uB85D\uC744 \uC904\uC5EC \uC120\uD0DD\uD574 \uC8FC\uC138\uC694.`);
@@ -6951,7 +6984,11 @@ ${sections.join("\n").trimEnd()}
   return { mode: snapshot.mode, origin: snapshot.origin, title, folder, fileName: fileNameFor(snapshot, now), markdown };
 }
 
+// src/core/learning/records/index.ts
+init_paths();
+
 // src/core/learning/records/saveService.ts
+init_paths();
 var LearningRecordSaveService = class {
   constructor(host) {
     this.host = host;
@@ -7163,7 +7200,8 @@ function buildSocraticSnapshot(input) {
 }
 
 // src/core/learning/records/store.ts
-async function listMarkdownRecursive(fs18, folder) {
+init_paths();
+async function listMarkdownRecursive(fs19, folder) {
   const files = [];
   const visited = /* @__PURE__ */ new Set();
   const pending = [folder];
@@ -7171,24 +7209,24 @@ async function listMarkdownRecursive(fs18, folder) {
     const current = pending.shift();
     if (visited.has(current)) continue;
     visited.add(current);
-    if (!await fs18.exists(current)) continue;
-    const listing = await fs18.list(current);
+    if (!await fs19.exists(current)) continue;
+    const listing = await fs19.list(current);
     files.push(...listing.files.filter((file) => /\.md$/i.test(file)));
     pending.push(...listing.folders);
   }
   return files;
 }
-async function discoverRecords(fs18, folder) {
+async function discoverRecords(fs19, folder) {
   var _a, _b;
   const root = normalizeVaultPath(folder);
   if (!root) return { records: [] };
-  const files = await listMarkdownRecursive(fs18, root);
+  const files = await listMarkdownRecursive(fs19, root);
   const parsed = [];
   for (const path21 of files.sort()) {
     try {
-      const stat = await fs18.stat(path21);
+      const stat = await fs19.stat(path21);
       if (stat && stat.size > MAX_RECORD_FILE_BYTES) continue;
-      const text = await fs18.read(path21);
+      const text = await fs19.read(path21);
       const summary = parseRecordSummary(path21, text, (_a = stat == null ? void 0 : stat.size) != null ? _a : text.length);
       if (summary) parsed.push(summary);
     } catch (e) {
@@ -7206,24 +7244,24 @@ async function discoverRecords(fs18, folder) {
   records.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.path.localeCompare(b.path));
   return { records };
 }
-async function readRecordSummary(fs18, path21) {
+async function readRecordSummary(fs19, path21) {
   var _a;
   const normalized = normalizeVaultPath(path21);
-  if (!normalized || !/\.md$/i.test(normalized) || !await fs18.exists(normalized)) return null;
-  const stat = await fs18.stat(normalized);
+  if (!normalized || !/\.md$/i.test(normalized) || !await fs19.exists(normalized)) return null;
+  const stat = await fs19.stat(normalized);
   if (stat && stat.size > MAX_RECORD_FILE_BYTES) return null;
-  const text = await fs18.read(normalized);
+  const text = await fs19.read(normalized);
   const summary = parseRecordSummary(normalized, text, (_a = stat == null ? void 0 : stat.size) != null ? _a : text.length);
   return summary ? { ...summary, duplicatePaths: [] } : null;
 }
-async function readRecordBodies(fs18, paths) {
+async function readRecordBodies(fs19, paths) {
   const bodies = [];
   for (const path21 of paths) {
     const normalized = normalizeVaultPath(path21);
     if (!normalized) throw new Error(`\uC798\uBABB\uB41C \uAE30\uB85D \uACBD\uB85C: ${path21}`);
-    const stat = await fs18.stat(normalized);
+    const stat = await fs19.stat(normalized);
     if (stat && stat.size > MAX_RECORD_FILE_BYTES) throw new Error(`\uD559\uC2B5 \uAE30\uB85D\uC774 \uB108\uBB34 \uD07D\uB2C8\uB2E4: ${normalized}`);
-    const text = await fs18.read(normalized);
+    const text = await fs19.read(normalized);
     if (new TextEncoder().encode(text).length > MAX_RECORD_FILE_BYTES) throw new Error(`\uD559\uC2B5 \uAE30\uB85D\uC774 \uB108\uBB34 \uD07D\uB2C8\uB2E4: ${normalized}`);
     const summary = parseRecordSummary(normalized, text, text.length);
     if (!summary) throw new Error(`\uD559\uC2B5 \uAE30\uB85D \uD615\uC2DD\uC774 \uC544\uB2D9\uB2C8\uB2E4: ${normalized}`);
@@ -8460,7 +8498,7 @@ var ObsidianRecordFs = class {
 };
 
 // src/features/chat/ObsidianCopilotView.ts
-var import_obsidian28 = require("obsidian");
+var import_obsidian30 = require("obsidian");
 
 // src/core/commands/SlashCommandManager.ts
 var import_child_process7 = require("child_process");
@@ -8779,6 +8817,516 @@ function defaultBashRunner(command, cwd) {
       });
     });
   });
+}
+
+// src/core/learning/questionBank/store.ts
+var import_fs = require("fs");
+var import_path5 = require("path");
+init_paths();
+init_folder();
+
+// src/core/learning/parsing.ts
+var SUMMARY_MARKER = /^ {0,3}##SOCRATIC_SUMMARY##/;
+function parseSocraticMeta(content) {
+  const lines = withoutFencedCode(content.replace(/\r\n/g, "\n")).split("\n");
+  const at = lines.findIndex((line) => SUMMARY_MARKER.test(line));
+  if (at === -1) return void 0;
+  const sameLine = lines[at].replace(SUMMARY_MARKER, "").trim();
+  if (!sameLine && !lines.slice(at + 1).some((line) => line.trim() !== "")) return void 0;
+  return { isSummary: true };
+}
+var CONTAINER_PREFIX = /^\s*(?:(?:>\s*)+|(?:[-*+]|\d+[.)])\s+)/;
+var CODE_FENCE = /^(?:\s*(?:(?:>\s*)+|(?:[-*+]|\d+[.)])\s+)\s*| {0,3})(`{3,}|~{3,})(.*)$/;
+function fencedLineMask(lines) {
+  let openFence = null;
+  return lines.map((line) => {
+    const fence = CODE_FENCE.exec(line);
+    if (!fence) {
+      return openFence !== null;
+    }
+    const [, run, rest] = fence;
+    if (openFence === null) {
+      openFence = run;
+    } else if (run[0] === openFence[0] && run.length >= openFence.length && rest.trim() === "") {
+      openFence = null;
+    }
+    return true;
+  });
+}
+function withoutFencedCode(content) {
+  const lines = content.split("\n");
+  const fenced = fencedLineMask(lines);
+  return lines.map((line, index) => fenced[index] ? "" : line).join("\n");
+}
+function parseQuizQuestionMeta(content) {
+  const prose = withoutFencedCode(content);
+  const headerMatch = prose.match(/^##\s*(\d+)\s*\/\s*(\d+)번 문제/im);
+  if (!headerMatch) {
+    return void 0;
+  }
+  const options = Array.from(prose.matchAll(/^([A-Z])\.\s+(.+)$/gm)).map((match) => ({
+    label: match[1],
+    text: match[2].trim()
+  }));
+  const freeText = options.length === 0 && /\(자유 서술\)|답안 형식:\s*(?:자유 서술|단답|서술|직접 입력)/i.test(prose);
+  if (options.length === 0 && !freeText) {
+    return void 0;
+  }
+  const multiSelect = /\(복수 선택 가능\)|복수 선택 가능|답안 형식:\s*[A-Z](?:\s*,\s*[A-Z])+/i.test(prose);
+  return {
+    current: Number(headerMatch[1]),
+    total: Number(headerMatch[2]),
+    multiSelect,
+    freeText,
+    options
+  };
+}
+var GLUED_QUIZ_HEADER = /(\S)[ \t]*(##\s*\d+\s*\/\s*\d+번 문제)[ \t]*$/;
+function restoreQuizHeaderBoundaries(content) {
+  const lines = content.split("\n");
+  const fenced = fencedLineMask(lines);
+  return lines.map((line, index) => fenced[index] || CONTAINER_PREFIX.test(line) ? line : line.replace(GLUED_QUIZ_HEADER, "$1\n\n$2")).join("\n");
+}
+function normalizeQuizMarkdown(content) {
+  var _a;
+  const normalized = restoreQuizHeaderBoundaries(
+    content.replace(/\r\n/g, "\n").replace(/\n+\(정답을 입력해 주세요[^\n]*\)/g, "")
+  );
+  const lines = normalized.split("\n");
+  const fenced = fencedLineMask(lines);
+  const headerIndex = lines.findIndex(
+    (line, index) => !fenced[index] && /^##\s*\d+\s*\/\s*\d+번 문제$/i.test(line.trim())
+  );
+  if (headerIndex === -1) {
+    return normalized;
+  }
+  let cursor = headerIndex + 1;
+  while (cursor < lines.length && lines[cursor].trim() === "") {
+    cursor += 1;
+  }
+  while (cursor < lines.length && (/^####\s*문제$/i.test(lines[cursor].trim()) || lines[cursor].trim() === "\uBB38\uC81C")) {
+    cursor += 1;
+  }
+  while (cursor < lines.length && lines[cursor].trim() === "") {
+    cursor += 1;
+  }
+  const questionLine = (_a = lines[cursor]) != null ? _a : "";
+  let questionHeading;
+  if (fenced[cursor]) {
+    questionHeading = "";
+  } else if (questionLine.startsWith("#")) {
+    questionHeading = questionLine;
+    cursor += 1;
+  } else if (questionLine.trim()) {
+    questionHeading = `#### ${questionLine.trim()}`;
+    cursor += 1;
+  } else {
+    questionHeading = "";
+  }
+  const rebuilt = [
+    ...lines.slice(0, headerIndex + 1),
+    "",
+    questionHeading,
+    ...lines.slice(cursor)
+  ];
+  return rebuilt.join("\n");
+}
+
+// src/core/learning/questionBank/grade.ts
+init_paths();
+var QUESTION = /^##\s*\d+\s*\/\s*\d+번 문제\s*$/;
+var GRADE = /^###\s+정답 확인\s*$/;
+var FORMAT = /^(?:\(자유 서술\)|\(복수 선택 가능\)|답안 형식:.*)$/;
+function sameMeta(a, b) {
+  return a.current === b.current && a.total === b.total && a.multiSelect === b.multiSelect && a.freeText === b.freeText && a.options.length === b.options.length && a.options.every(({ label, text }, i) => b.options[i].label === label && b.options[i].text === text);
+}
+function questionBody(message) {
+  const lines = restoreQuizHeaderBoundaries(messageText(message)).split("\n");
+  const fenced = fencedLineMask(lines);
+  const start = lines.findIndex((line, i) => !fenced[i] && QUESTION.test(line));
+  if (start < 0 || !message.quizQuestion) return null;
+  const meta = parseQuizQuestionMeta(lines.slice(start).join("\n"));
+  if (!meta || !sameMeta(meta, message.quizQuestion) || meta.current < 1 || meta.current > meta.total) return null;
+  if (!meta.freeText && (meta.options.length < 2 || new Set(meta.options.map((o) => o.label)).size !== meta.options.length)) return null;
+  const stem = [];
+  let options = false;
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!fenced[i]) {
+      if (/^#{1,3}\s/.test(line)) return null;
+      if (FORMAT.test(line.trim())) continue;
+      if (/^[A-Z]\.\s+\S/.test(line)) {
+        options = true;
+        continue;
+      }
+    }
+    if (options && line.trim()) return null;
+    if (!options) stem.push(line);
+  }
+  const question = stem.join("\n").trim();
+  const title = question.split("\n")[0].replace(/^####\s*/, "").replace(/[`*_~]/g, "").trim();
+  if (!title || !question || !meta.freeText && !options) return null;
+  return { question, title: Array.from(title).slice(0, 80).join(""), meta };
+}
+function gradeBody(message) {
+  const lines = feedbackPart(restoreQuizHeaderBoundaries(messageText(message))).split("\n");
+  const fenced = fencedLineMask(lines);
+  const start = lines.findIndex((line, i) => !fenced[i] && GRADE.test(line));
+  if (start === -1) return null;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (fenced[i]) continue;
+    if (GRADE.test(lines[i]) || /^(?:####\s|[A-Z]\.\s|[-* ]*힌트\s*[:：])/.test(lines[i])) return null;
+    if (/^(?:#{1,3}\s|---+\s*$)/.test(lines[i]) || message.quizQuestion === null && !lines[i - 1].trim() && /^(?:퀴즈|Quiz|모든 문제|수고하셨)/i.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  return lines.slice(start + 1, end).join("\n").trim() ? lines.slice(start, end).join("\n").trim() : null;
+}
+function gradedQuestion(conversationId, messages, feedbackMessageId, session) {
+  var _a, _b;
+  if (!conversationId || !feedbackMessageId || new Set(messages.map((m) => m.id)).size !== messages.length) return null;
+  const end = messages.findIndex((m) => m.id === feedbackMessageId);
+  const reply = messages[end];
+  if (end < 2 || reply.role !== "assistant" || reply.requestOutcome !== "completed" || reply.quizHint) return null;
+  const completions = messages.filter((m) => {
+    var _a2;
+    return (_a2 = m.learningSnapshot) == null ? void 0 : _a2.questions.some((q) => q.feedbackMessageId === feedbackMessageId);
+  });
+  if (completions.length > 1) return null;
+  const completion = completions[0];
+  const snapshot = completion == null ? void 0 : completion.learningSnapshot;
+  if (snapshot && (snapshot.mode !== "quiz" || snapshot.conversationId !== conversationId || completion.requestOutcome !== "completed" || completion.role !== "assistant" || completion.id !== snapshot.completionMessageId || messages.indexOf(completion) < end)) return null;
+  const owner = snapshot != null ? snapshot : session;
+  if (!(owner == null ? void 0 : owner.learningSessionId)) return null;
+  const start = messages.findIndex((m) => m.id === owner.learningSessionId);
+  if (start < 0 || start >= end || messages[start].role !== "user") return null;
+  const scoped = messages.slice(start, end + 1);
+  if (scoped.slice(0, -1).some((m) => m.learningSnapshot) || reply.learningSnapshot && !snapshot) return null;
+  const ref = collectQuizQuestionRefs(scoped).find((r) => r.feedbackMessageId === feedbackMessageId);
+  if (!ref || !ref.questionMessageId || ref.answerMessageId !== messages[end - 1].id) return null;
+  if (snapshot) {
+    const matches = snapshot.questions.filter((q) => q.feedbackMessageId === feedbackMessageId);
+    if (matches.length !== 1 || matches[0].questionMessageId !== ref.questionMessageId || matches[0].answerMessageId !== ref.answerMessageId || matches[0].questionNumber !== ref.questionNumber) return null;
+  }
+  const original = scoped.find((m) => m.id === ref.questionMessageId);
+  const body = original && questionBody(original);
+  const submission = messages[end - 1];
+  if (submission.socraticSynthesis || /^\/(?:quiz|socratic)\b/.test((_a = submission.displayContent) != null ? _a : "")) return null;
+  const answer = submission.content.replace(/\r\n/g, "\n") || messageText(submission);
+  const feedback = gradeBody(reply);
+  if (!body || !answer.trim() || !feedback || owner.totalQuestions != null && body.meta.total !== owner.totalQuestions) return null;
+  return {
+    questionId: sha256(JSON.stringify([conversationId, ref.questionMessageId])),
+    number: ref.questionNumber,
+    ...body,
+    answer,
+    feedback,
+    sourcePaths: [...(_b = owner.sourcePaths) != null ? _b : []]
+  };
+}
+
+// src/core/learning/questionBank/markdown.ts
+init_paths();
+var TYPE = "ai-tutor-question";
+var CALLOUT = "> [!answer]- \uC774\uC804 \uB2F5\uC548\uACFC \uD53C\uB4DC\uBC31";
+var FEEDBACK = "> **\uD53C\uB4DC\uBC31**";
+var FAVORITE = /^(favorite:[ \t]*)(true|false)(?=[ \t]*(?:#.*)?\r?$)/m;
+function quote2(text) {
+  return text.split("\n").map((line) => "> " + line).join("\n");
+}
+function bankMarkdown(item) {
+  const { meta } = item;
+  const format = meta.freeText ? "written" : meta.multiSelect ? "multi" : "single";
+  return [
+    "---",
+    "type: " + TYPE,
+    "version: 1",
+    "questionId: " + item.questionId,
+    "favorite: true",
+    "format: " + format,
+    "savedAt: " + JSON.stringify((/* @__PURE__ */ new Date()).toISOString()),
+    "number: " + item.number,
+    "total: " + meta.total,
+    "---",
+    "",
+    "# " + item.title,
+    "",
+    "## \uCD9C\uCC98",
+    "",
+    ...item.sourcePaths.map((path21) => "- [[" + path21.replace(/\.md$/, "") + "]]"),
+    "",
+    "## \uBB38\uC81C",
+    "",
+    item.question,
+    "",
+    ...meta.freeText ? [] : ["### \uBCF4\uAE30", "", ...meta.options.map((o) => o.label + ". " + o.text), ""],
+    CALLOUT,
+    "> **\uB0B4 \uB2F5\uC548**",
+    quote2(item.answer),
+    ">",
+    FEEDBACK,
+    quote2(item.feedback),
+    "",
+    "## \uB098\uC758 \uBA54\uBAA8",
+    ""
+  ].join("\n");
+}
+function withFavorite(text, favorite) {
+  return text.replace(FAVORITE, "$1" + String(favorite));
+}
+function unquote(lines) {
+  if (lines.some((line) => line !== ">" && !line.startsWith("> "))) return "";
+  return lines.map((line) => line.slice(2)).join("\n");
+}
+function readBody(body, written) {
+  var _a, _b;
+  const lines = body.split("\n");
+  const fenced = fencedLineMask(lines);
+  const find = (marker, after = -1) => lines.findIndex((line, i) => i > after && !fenced[i] && line === marker);
+  const title = (_a = /^# (.+)$/m.exec(body)) == null ? void 0 : _a[1].trim();
+  const source = find("## \uCD9C\uCC98");
+  const stem = find("## \uBB38\uC81C");
+  const choices = find("### \uBCF4\uAE30");
+  const callout = find(CALLOUT);
+  const divider = find(FEEDBACK, callout);
+  const memo = find("## \uB098\uC758 \uBA54\uBAA8", divider);
+  if (!title || source < 0 || stem <= source || callout <= stem || divider <= callout || memo <= divider || lines[callout + 1] !== "> **\uB0B4 \uB2F5\uC548**" || lines[divider - 1] !== ">" || (written ? choices >= 0 && choices < callout : choices <= stem || choices >= callout)) return null;
+  const sourcePaths = [];
+  for (const line of lines.slice(source + 1, stem).filter(Boolean)) {
+    const target = (_b = /^- \[\[([^\][|#]+)\]\]$/.exec(line)) == null ? void 0 : _b[1];
+    if (!target || normalizeVaultPath(target) !== target) return null;
+    sourcePaths.push(target + ".md");
+  }
+  const options = [];
+  if (!written) {
+    for (const line of lines.slice(choices + 1, callout).filter(Boolean)) {
+      const match = /^([A-Z])\. (.+)$/.exec(line);
+      if (!match || !match[2].trim()) return null;
+      options.push({ label: match[1], text: match[2] });
+    }
+    if (options.length < 2 || new Set(options.map((o) => o.label)).size !== options.length) return null;
+  }
+  const question = lines.slice(stem + 1, written ? callout : choices).join("\n").trim();
+  const answer = unquote(lines.slice(callout + 2, divider - 1));
+  const feedback = unquote(lines.slice(divider + 1, memo).filter(Boolean));
+  if (!question || !answer.trim() || !feedback.trim()) return null;
+  return { title, sourcePaths, options, question, answer, feedback };
+}
+function parseBankNote(path21, text) {
+  var _a, _b;
+  const normalized = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+  if (!normalized.startsWith("---\n")) return;
+  const end = normalized.indexOf("\n---\n", 4);
+  const header = normalized.slice(4, end < 0 ? void 0 : end);
+  if (!/^type:\s*["']?ai-tutor-question\b/m.test(header)) return;
+  const ids = Array.from(header.matchAll(/^questionId:[ \t]*["']?([\w-]+)/gm), (match) => match[1]);
+  const invalid = { ids };
+  const fields = /* @__PURE__ */ new Map();
+  for (const line of header.split("\n")) {
+    const match = /^["']?(\w+)["']?[ \t]*:[ \t]*(.*)$/.exec(line);
+    if (!match) continue;
+    if (fields.has(match[1])) return invalid;
+    fields.set(match[1], match[2].replace(/\s+#.*$/, "").trim());
+  }
+  const number = Number(fields.get("number"));
+  const total = Number(fields.get("total"));
+  const format = fields.get("format");
+  const favorite = (_a = FAVORITE.exec(header)) == null ? void 0 : _a[2];
+  const savedAt = (_b = fields.get("savedAt")) == null ? void 0 : _b.replace(/^"(.*)"$/, "$1");
+  if (end < 0 || fields.get("type") !== TYPE || fields.get("version") !== "1" || ids.length !== 1 || fields.get("questionId") !== ids[0] || !favorite || !Number.isSafeInteger(number) || !Number.isSafeInteger(total) || number < 1 || number > total || !savedAt || !Number.isFinite(Date.parse(savedAt)) || format !== "single" && format !== "multi" && format !== "written") return invalid;
+  const body = readBody(normalized.slice(end + 5), format === "written");
+  if (!body) return invalid;
+  const { options, ...content } = body;
+  const meta = { options, current: number, total, multiSelect: format === "multi", freeText: format === "written" };
+  return { ids, item: { ...content, path: path21, questionId: ids[0], favorite: favorite === "true", number, meta } };
+}
+
+// src/core/learning/questionBank/store.ts
+var BankError = class extends Error {
+};
+var CONFLICT = "\uBB38\uC81C \uB178\uD2B8\uAC00 \uBC14\uB00C\uC5C8\uAC70\uB098 \uAC19\uC740 \uBB38\uC81C\uAC00 \uC5EC\uB7EC \uAC1C \uC788\uC2B5\uB2C8\uB2E4. \uD30C\uC77C\uC744 \uD655\uC778\uD55C \uB4A4 \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694.";
+function destination(folder, sources) {
+  const parents = new Set(sources.map((p) => p.split("/").slice(0, -1).join("/")));
+  const name = parents.size === 1 ? [...parents][0].split("/").pop() : "";
+  return name && normalizeQuestionBankFolder(name) ? folder + "/" + name : folder;
+}
+function isSource(path21, sources) {
+  return sources.some((source) => source.normalize().toLowerCase() === path21.normalize().toLowerCase());
+}
+async function checkLocation(base, path21) {
+  if (normalizeQuestionBankFolder(path21) !== path21) throw new BankError("\uBB38\uC81C\uC740\uD589 \uACBD\uB85C\uB97C \uD655\uC778\uD558\uC138\uC694.");
+  let current = base;
+  for (const part of path21.split("/")) {
+    current = (0, import_path5.join)(current, part);
+    try {
+      const stat = await import_fs.promises.lstat(current);
+      if (stat.isSymbolicLink() || !stat.isDirectory() && (!stat.isFile() || stat.nlink > 1)) {
+        throw new BankError("\uC5F0\uACB0\uB41C \uD30C\uC77C\uC774\uB098 \uD3F4\uB354\uB294 \uBB38\uC81C\uC740\uD589\uC73C\uB85C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
+      }
+    } catch (error) {
+      if (error.code === "ENOENT") return;
+      throw error;
+    }
+  }
+}
+async function readPrefix(path21) {
+  const handle = await import_fs.promises.open(path21, "r");
+  try {
+    const buffer = Buffer.alloc(MAX_RECORD_FILE_BYTES);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    return buffer.toString("utf8", 0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+var BankStore = class {
+  constructor(app) {
+    this.app = app;
+    this.queue = Promise.resolve();
+    this.files = new ObsidianRecordFs(app);
+  }
+  run(folder, action) {
+    const result = this.queue.then(async () => {
+      const root = normalizeQuestionBankFolder(folder === void 0 ? DEFAULT_QUESTION_BANK_FOLDER : folder);
+      const base = physicalBasePath(this.app);
+      if (!root || !base) throw new BankError("\uBCF4\uAD00\uD568\uC5D0\uC11C \uBCF4\uC774\uB294 \uBB38\uC81C\uC740\uD589 \uD3F4\uB354\uB97C \uC9C0\uC815\uD558\uC138\uC694.");
+      return action(root, base);
+    }).catch((error) => {
+      if (error instanceof BankError) throw error;
+      throw new BankError("\uBB38\uC81C\uC740\uD589\uC5D0 \uC811\uADFC\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uD3F4\uB354\uC640 \uD30C\uC77C\uC744 \uD655\uC778\uD558\uC138\uC694.");
+    });
+    this.queue = result.then(() => void 0, () => void 0);
+    return result;
+  }
+  /** A scan retains the original bytes only for the note about to change. */
+  async scan(root, base, target) {
+    const entries = /* @__PURE__ */ new Map();
+    const conflicts = /* @__PURE__ */ new Set();
+    const invalid = /* @__PURE__ */ new Set();
+    const folders = [root];
+    while (folders.length) {
+      const folder = folders.pop();
+      await checkLocation(base, folder);
+      if (!await this.files.exists(folder)) continue;
+      const listing = await this.files.list(folder);
+      const child = (path21) => path21.startsWith(folder + "/") && !path21.slice(folder.length + 1).includes("/") && !path21.slice(folder.length + 1).startsWith(".");
+      folders.push(...listing.folders.filter(child));
+      for (const path21 of listing.files.filter((p) => child(p) && /\.md$/i.test(p))) {
+        let note;
+        let text;
+        try {
+          await checkLocation(base, path21);
+          const stat = await this.files.stat(path21);
+          const oversized = stat && stat.size > MAX_RECORD_FILE_BYTES;
+          text = oversized ? await readPrefix((0, import_path5.join)(base, path21)) : await this.files.read(path21);
+          note = parseBankNote(path21, text);
+          if (note && (oversized || utf8Bytes(text) > MAX_RECORD_FILE_BYTES)) note = { ids: note.ids };
+        } catch (e) {
+          invalid.add(path21);
+          if (target) throw new BankError(CONFLICT);
+          continue;
+        }
+        if (!note) continue;
+        if (!note.item) invalid.add(path21);
+        for (const id of note.ids) {
+          const previous = entries.get(id);
+          if (previous || conflicts.has(id) || !note.item) {
+            if (previous) invalid.add(previous.item.path);
+            invalid.add(path21);
+            entries.delete(id);
+            conflicts.add(id);
+          } else {
+            entries.set(id, { item: note.item, text: target === id ? text : "" });
+          }
+        }
+      }
+    }
+    if (target && conflicts.has(target)) throw new BankError(CONFLICT);
+    return { entries, invalidPaths: [...invalid].sort() };
+  }
+  list(folder) {
+    return this.run(folder, async (root, base) => {
+      const { entries, invalidPaths } = await this.scan(root, base);
+      const items = [...entries.values()].map(({ item }) => item).sort((a, b) => a.path.localeCompare(b.path));
+      return { items, invalidPaths };
+    });
+  }
+  save(folder, question) {
+    return this.run(folder, async (root, base) => {
+      var _a;
+      const existing = (await this.scan(root, base, question.questionId)).entries.get(question.questionId);
+      if (existing) {
+        if (isSource(existing.item.path, question.sourcePaths)) throw new BankError(CONFLICT);
+        return this.update(base, existing, true);
+      }
+      const parent = destination(root, question.sourcePaths);
+      await checkLocation(base, parent);
+      const file = sanitizeFileName(question.title, "\uBB38\uC81C");
+      let path21 = parent + "/" + file;
+      for (let n = 2; isSource(path21, question.sourcePaths) || await this.files.exists(path21); n++) {
+        path21 = parent + "/" + file.slice(0, -3) + " (" + n + ").md";
+      }
+      const text = bankMarkdown(question);
+      const item = (_a = parseBankNote(path21, text)) == null ? void 0 : _a.item;
+      if (!item || utf8Bytes(text) > MAX_RECORD_FILE_BYTES || item.questionId !== question.questionId || !sameMeta(item.meta, question.meta) || item.question !== question.question || item.title !== question.title || item.answer !== question.answer || item.feedback !== question.feedback || item.sourcePaths.length !== question.sourcePaths.length || item.sourcePaths.some((p, i) => p !== question.sourcePaths[i])) {
+        throw new BankError("\uBB38\uC81C\uC640 \uB2F5\uC548\uC744 \uC548\uC804\uD558\uAC8C \uC800\uC7A5\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uC6D0\uBB38 \uD615\uC2DD\uC744 \uD655\uC778\uD558\uC138\uC694.");
+      }
+      await this.files.createOnly(path21, text);
+      if (await this.files.read(path21) !== text) throw new BankError(CONFLICT);
+      return item;
+    });
+  }
+  setFavorite(folder, questionId, favorite) {
+    return this.run(folder, async (root, base) => {
+      const entry = (await this.scan(root, base, questionId)).entries.get(questionId);
+      if (!entry) throw new BankError("\uC800\uC7A5\uD55C \uBB38\uC81C\uB97C \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uBB38\uC81C\uC740\uD589\uC744 \uB2E4\uC2DC \uC5F4\uC5B4 \uC8FC\uC138\uC694.");
+      return this.update(base, entry, favorite);
+    });
+  }
+  async update(base, { item, text }, favorite) {
+    var _a;
+    if (item.favorite === favorite) return item;
+    const { path: path21 } = item;
+    if (isSource(path21, item.sourcePaths)) throw new BankError(CONFLICT);
+    const { vault, workspace } = this.app;
+    await checkLocation(base, path21);
+    const file = (_a = vault.getAbstractFileByPath) == null ? void 0 : _a.call(vault, path21);
+    const next = withFavorite(text, favorite);
+    const change = (current) => {
+      var _a2, _b, _c, _d;
+      if (current !== text || file && file.path !== path21) throw new BankError(CONFLICT);
+      for (const leaf of (_b = (_a2 = workspace == null ? void 0 : workspace.getLeavesOfType) == null ? void 0 : _a2.call(workspace, "markdown")) != null ? _b : []) {
+        const view = leaf.view;
+        if (((_c = view.file) == null ? void 0 : _c.path) === path21 && ((_d = view.editor) == null ? void 0 : _d.getValue()) !== text.replace(/\r\n/g, "\n")) {
+          throw new BankError("\uBB38\uC81C \uB178\uD2B8\uC758 \uD3B8\uC9D1 \uB0B4\uC6A9\uC744 \uC800\uC7A5\uD55C \uB4A4 \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694.");
+        }
+      }
+      return next;
+    };
+    if (file && typeof vault.process === "function") {
+      await vault.process(file, change);
+    } else if (typeof vault.adapter.process === "function") {
+      await vault.adapter.process(path21, change);
+    } else {
+      throw new BankError("\uC990\uACA8\uCC3E\uAE30\uB97C \uC548\uC804\uD558\uAC8C \uBCC0\uACBD\uD558\uB824\uBA74 Obsidian\uC744 \uC5C5\uB370\uC774\uD2B8\uD558\uC138\uC694.");
+    }
+    if (await this.files.read(path21) !== next) throw new BankError(CONFLICT);
+    return { ...item, favorite };
+  }
+};
+
+// src/core/learning/questionBank.ts
+init_folder();
+var banks = /* @__PURE__ */ new WeakMap();
+function questionBank(app) {
+  let bank = banks.get(app);
+  if (!bank) {
+    bank = new BankStore(app);
+    banks.set(app, bank);
+  }
+  return bank;
 }
 
 // src/features/chat/ObsidianCopilotView.ts
@@ -9459,7 +10007,7 @@ function getFolderName(p) {
 }
 
 // src/utils/externalContextScanner.ts
-var fs12 = __toESM(require("fs"));
+var fs13 = __toESM(require("fs"));
 var path12 = __toESM(require("path"));
 init_path();
 var CACHE_TTL_MS = 3e4;
@@ -9541,10 +10089,10 @@ var ExternalContextScanner = class {
     if (depth > MAX_DEPTH) return [];
     const files = [];
     try {
-      if (!fs12.existsSync(dir)) return [];
-      const stat = fs12.statSync(dir);
+      if (!fs13.existsSync(dir)) return [];
+      const stat = fs13.statSync(dir);
       if (!stat.isDirectory()) return [];
-      const entries = fs12.readdirSync(dir, { withFileTypes: true });
+      const entries = fs13.readdirSync(dir, { withFileTypes: true });
       for (const entry of entries) {
         if (entry.name.startsWith(".")) continue;
         if (SKIP_DIRECTORIES.has(entry.name)) continue;
@@ -9555,7 +10103,7 @@ var ExternalContextScanner = class {
           files.push(...subFiles);
         } else if (entry.isFile()) {
           try {
-            const fileStat = fs12.statSync(fullPath);
+            const fileStat = fs13.statSync(fullPath);
             files.push({
               path: fullPath,
               name: entry.name,
@@ -9578,9 +10126,9 @@ var ExternalContextScanner = class {
     if (depth > MAX_DEPTH) return [];
     const files = [];
     try {
-      const stat = await fs12.promises.stat(dir).catch(() => null);
+      const stat = await fs13.promises.stat(dir).catch(() => null);
       if (!(stat == null ? void 0 : stat.isDirectory())) return [];
-      const entries = await fs12.promises.readdir(dir, { withFileTypes: true });
+      const entries = await fs13.promises.readdir(dir, { withFileTypes: true });
       for (const entry of entries) {
         if (entry.name.startsWith(".")) continue;
         if (SKIP_DIRECTORIES.has(entry.name)) continue;
@@ -9591,7 +10139,7 @@ var ExternalContextScanner = class {
           files.push(...subFiles);
         } else if (entry.isFile()) {
           try {
-            const fileStat = await fs12.promises.stat(fullPath);
+            const fileStat = await fs13.promises.stat(fullPath);
             files.push({
               path: fullPath,
               name: entry.name,
@@ -10618,7 +11166,7 @@ var FileContextManager = class {
   /** Auto-attaches the currently focused file (for new sessions). */
   autoAttachActiveFile() {
     const activeFile = this.app.workspace.getActiveFile();
-    if (activeFile && !this.hasExcludedTag(activeFile)) {
+    if (activeFile && !this.isBankNote(activeFile) && !this.hasExcludedTag(activeFile)) {
       const normalizedPath = this.normalizePathForVault(activeFile.path);
       if (normalizedPath) {
         this.currentNotePath = normalizedPath;
@@ -10639,6 +11187,7 @@ var FileContextManager = class {
   }
   /** Handles file open event. */
   handleFileOpen(file) {
+    if (this.isBankNote(file)) return;
     const normalizedPath = this.normalizePathForVault(file.path);
     if (!normalizedPath) return;
     if (this.state.hasPinnedFiles()) {
@@ -10814,6 +11363,10 @@ var FileContextManager = class {
    */
   preScanExternalContexts() {
     this.mentionDropdown.preScanExternalContexts();
+  }
+  isBankNote(file) {
+    var _a, _b, _c;
+    return isQuestionBankPath(file.path, (_c = (_b = (_a = this.callbacks).getQuestionBankFolder) == null ? void 0 : _b.call(_a)) != null ? _c : DEFAULT_QUESTION_BANK_FOLDER);
   }
   hasExcludedTag(file) {
     var _a;
@@ -14517,114 +15070,7 @@ var InstructionModal = class extends import_obsidian12.Modal {
 };
 
 // src/ui/modals/LearningSetupModal.ts
-var import_obsidian13 = require("obsidian");
-
-// src/core/learning/parsing.ts
-var SUMMARY_MARKER = /^ {0,3}##SOCRATIC_SUMMARY##/;
-function parseSocraticMeta(content) {
-  const lines = withoutFencedCode(content.replace(/\r\n/g, "\n")).split("\n");
-  const at = lines.findIndex((line) => SUMMARY_MARKER.test(line));
-  if (at === -1) return void 0;
-  const sameLine = lines[at].replace(SUMMARY_MARKER, "").trim();
-  if (!sameLine && !lines.slice(at + 1).some((line) => line.trim() !== "")) return void 0;
-  return { isSummary: true };
-}
-var CONTAINER_PREFIX = /^\s*(?:(?:>\s*)+|(?:[-*+]|\d+[.)])\s+)/;
-var CODE_FENCE = /^(?:\s*(?:(?:>\s*)+|(?:[-*+]|\d+[.)])\s+)\s*| {0,3})(`{3,}|~{3,})(.*)$/;
-function fencedLineMask(lines) {
-  let openFence = null;
-  return lines.map((line) => {
-    const fence = CODE_FENCE.exec(line);
-    if (!fence) {
-      return openFence !== null;
-    }
-    const [, run, rest] = fence;
-    if (openFence === null) {
-      openFence = run;
-    } else if (run[0] === openFence[0] && run.length >= openFence.length && rest.trim() === "") {
-      openFence = null;
-    }
-    return true;
-  });
-}
-function withoutFencedCode(content) {
-  const lines = content.split("\n");
-  const fenced = fencedLineMask(lines);
-  return lines.map((line, index) => fenced[index] ? "" : line).join("\n");
-}
-function parseQuizQuestionMeta(content) {
-  const prose = withoutFencedCode(content);
-  const headerMatch = prose.match(/^##\s*(\d+)\s*\/\s*(\d+)번 문제/im);
-  if (!headerMatch) {
-    return void 0;
-  }
-  const options = Array.from(prose.matchAll(/^([A-Z])\.\s+(.+)$/gm)).map((match) => ({
-    label: match[1],
-    text: match[2].trim()
-  }));
-  const freeText = options.length === 0 && /\(자유 서술\)|답안 형식:\s*(?:자유 서술|단답|서술|직접 입력)/i.test(prose);
-  if (options.length === 0 && !freeText) {
-    return void 0;
-  }
-  const multiSelect = /\(복수 선택 가능\)|복수 선택 가능|답안 형식:\s*[A-Z](?:\s*,\s*[A-Z])+/i.test(prose);
-  return {
-    current: Number(headerMatch[1]),
-    total: Number(headerMatch[2]),
-    multiSelect,
-    freeText,
-    options
-  };
-}
-var GLUED_QUIZ_HEADER = /(\S)[ \t]*(##\s*\d+\s*\/\s*\d+번 문제)[ \t]*$/;
-function restoreQuizHeaderBoundaries(content) {
-  const lines = content.split("\n");
-  const fenced = fencedLineMask(lines);
-  return lines.map((line, index) => fenced[index] || CONTAINER_PREFIX.test(line) ? line : line.replace(GLUED_QUIZ_HEADER, "$1\n\n$2")).join("\n");
-}
-function normalizeQuizMarkdown(content) {
-  var _a;
-  const normalized = restoreQuizHeaderBoundaries(
-    content.replace(/\r\n/g, "\n").replace(/\n+\(정답을 입력해 주세요[^\n]*\)/g, "")
-  );
-  const lines = normalized.split("\n");
-  const fenced = fencedLineMask(lines);
-  const headerIndex = lines.findIndex(
-    (line, index) => !fenced[index] && /^##\s*\d+\s*\/\s*\d+번 문제$/i.test(line.trim())
-  );
-  if (headerIndex === -1) {
-    return normalized;
-  }
-  let cursor = headerIndex + 1;
-  while (cursor < lines.length && lines[cursor].trim() === "") {
-    cursor += 1;
-  }
-  while (cursor < lines.length && (/^####\s*문제$/i.test(lines[cursor].trim()) || lines[cursor].trim() === "\uBB38\uC81C")) {
-    cursor += 1;
-  }
-  while (cursor < lines.length && lines[cursor].trim() === "") {
-    cursor += 1;
-  }
-  const questionLine = (_a = lines[cursor]) != null ? _a : "";
-  let questionHeading;
-  if (fenced[cursor]) {
-    questionHeading = "";
-  } else if (questionLine.startsWith("#")) {
-    questionHeading = questionLine;
-    cursor += 1;
-  } else if (questionLine.trim()) {
-    questionHeading = `#### ${questionLine.trim()}`;
-    cursor += 1;
-  } else {
-    questionHeading = "";
-  }
-  const rebuilt = [
-    ...lines.slice(0, headerIndex + 1),
-    "",
-    questionHeading,
-    ...lines.slice(cursor)
-  ];
-  return rebuilt.join("\n");
-}
+var import_obsidian14 = require("obsidian");
 
 // src/core/learning/persona.ts
 var STUCK_PATTERNS = [
@@ -14939,6 +15385,202 @@ ${groundingInstructions}
 All output must be in Korean.`;
 }
 
+// src/ui/components/QuestionBankPanel.ts
+var import_obsidian13 = require("obsidian");
+async function openBankNote(app, path21) {
+  const file = app.vault.getAbstractFileByPath(path21);
+  if (!(file instanceof import_obsidian13.TFile)) {
+    new import_obsidian13.Notice("\uBB38\uC81C \uB178\uD2B8\uB97C \uCC3E\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uBAA9\uB85D\uC744 \uB2E4\uC2DC \uD655\uC778\uD574 \uC8FC\uC138\uC694.");
+    return false;
+  }
+  try {
+    await app.workspace.getLeaf().openFile(file);
+    return true;
+  } catch (e) {
+    new import_obsidian13.Notice("\uBB38\uC81C \uB178\uD2B8\uB97C \uC5F4\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
+    return false;
+  }
+}
+var QuestionBankPanel = class {
+  constructor(app, root, folder, close) {
+    this.app = app;
+    this.root = root;
+    this.folder = folder;
+    this.close = close;
+    this.selected = /* @__PURE__ */ new Set();
+    this.query = "";
+    this.removing = false;
+  }
+  async load(start = false) {
+    if (this.removing) return;
+    const { root } = this;
+    root.empty();
+    root.createDiv({ text: "\uC990\uACA8\uCC3E\uAE30\uB97C \uBD88\uB7EC\uC624\uB294 \uC911\u2026", attr: { role: "status" } });
+    try {
+      const { items, invalidPaths } = await questionBank(this.app).list(this.folder);
+      const favorites = items.filter((item) => item.favorite).sort((a, b) => a.path.localeCompare(b.path, "ko"));
+      const queue = favorites.filter((item) => this.selected.has(item.questionId));
+      if (start && queue.length && queue.length === this.selected.size) {
+        this.practice(queue, 0);
+        return;
+      }
+      if (start) new import_obsidian13.Notice("\uBAA9\uB85D\uC774 \uBC14\uB00C\uC5C8\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uD480 \uBB38\uC81C\uB97C \uD655\uC778\uD574 \uC8FC\uC138\uC694.");
+      this.selected = new Set(queue.map((item) => item.questionId));
+      this.list(favorites, invalidPaths);
+    } catch (error) {
+      root.empty();
+      root.createDiv({ text: error instanceof Error ? error.message : "\uC990\uACA8\uCC3E\uAE30\uB97C \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.", attr: { role: "alert" } });
+      root.createEl("button", { text: "\uB2E4\uC2DC \uBD88\uB7EC\uC624\uAE30" }).addEventListener("click", () => void this.load());
+    }
+  }
+  list(items, invalidPaths) {
+    const { root } = this;
+    root.empty();
+    root.createEl("h3", { text: "\uC990\uACA8\uCC3E\uAE30" });
+    root.createEl("p", {
+      cls: "setting-item-description",
+      text: "\uC774 \uAE30\uAE30\uC5D0\uC11C \uC6D0\uB798 \uBB38\uC81C\uB97C \uB2E4\uC2DC \uD489\uB2C8\uB2E4. \uB2F5\uC740 \uC800\uC7A5\uD558\uAC70\uB098 AI\uC5D0 \uBCF4\uB0B4\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uC990\uACA8\uCC3E\uAE30\uB97C \uD574\uC81C\uD574\uB3C4 \uB178\uD2B8\uB294 \uB0A8\uC2B5\uB2C8\uB2E4."
+    });
+    const search = root.createEl("input", {
+      cls: "ocop-bank-search",
+      attr: { type: "search", placeholder: "\uBB38\uC81C \uC81C\uBAA9 \uAC80\uC0C9", "aria-label": "\uBB38\uC81C \uC81C\uBAA9 \uAC80\uC0C9" }
+    });
+    search.value = this.query;
+    const list = root.createDiv({ cls: "ocop-quiz-note-list ocop-bank-list" });
+    const buttons = root.createDiv({ cls: "ocop-setup-modal-buttons" });
+    buttons.createEl("button", { text: "\uB2EB\uAE30" }).addEventListener("click", this.close);
+    const start = buttons.createEl("button", { cls: "mod-cta" });
+    const update = () => {
+      start.disabled = !this.selected.size;
+      start.setText(`\uC120\uD0DD\uD55C ${this.selected.size}\uBB38\uC81C \uB2E4\uC2DC \uD480\uAE30`);
+    };
+    update();
+    start.addEventListener("click", () => {
+      if (this.selected.size) void this.load(true);
+    });
+    const render = () => {
+      list.empty();
+      const term = this.query.trim().normalize().toLowerCase();
+      const matches = items.filter((item) => item.title.normalize().toLowerCase().includes(term));
+      if (!matches.length) {
+        list.createDiv({ attr: { role: "status" }, text: items.length ? "\uC81C\uBAA9\uC5D0 \uAC80\uC0C9\uC5B4\uAC00 \uB4E4\uC5B4\uAC04 \uBB38\uC81C\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4." : "\uCC44\uC810\uC774 \uB05D\uB09C \uBB38\uC81C\uC5D0\uC11C \u2606\uB97C \uB204\uB974\uBA74 \uC5EC\uAE30\uC5D0 \uBAA8\uC785\uB2C8\uB2E4." });
+      }
+      const groups = /* @__PURE__ */ new Map();
+      for (const item of matches) {
+        const folder = item.path.split("/").slice(this.folder.split("/").length, -1).join("/");
+        let group = groups.get(folder);
+        if (!group) {
+          group = list.createDiv();
+          group.createEl("strong", { text: folder || "\uAE30\uBCF8 \uD3F4\uB354" });
+          groups.set(folder, group);
+        }
+        const row = group.createDiv({ cls: "ocop-quiz-note-item" });
+        const label = row.createEl("label", { attr: { title: item.path } });
+        const box = label.createEl("input", { attr: { type: "checkbox" } });
+        box.checked = this.selected.has(item.questionId);
+        box.addEventListener("change", () => {
+          if (box.checked) this.selected.add(item.questionId);
+          else this.selected.delete(item.questionId);
+          update();
+        });
+        label.createSpan({ text: item.title });
+        this.openButton(row, item.path, item.title);
+        this.removeButton(row, item);
+      }
+    };
+    search.addEventListener("input", () => {
+      this.query = search.value;
+      render();
+    });
+    render();
+    if (invalidPaths.length) {
+      const help = root.createEl("details", { cls: "ocop-learning-record-banner" });
+      help.createEl("summary", { text: `\uD655\uC778\uC774 \uD544\uC694\uD55C \uBB38\uC81C \uB178\uD2B8 ${invalidPaths.length}\uAC1C` });
+      help.createEl("p", { text: "\uB2E4\uC2DC \uD480 \uC218 \uC5C6\uB294 \uD30C\uC77C\uC785\uB2C8\uB2E4. \uB178\uD2B8\uC758 \uC18D\uC131\uACFC \uBB38\uC81C \uD615\uC2DD, \uAC19\uC740 \uB178\uD2B8\uC758 \uC0AC\uBCF8\uC774 \uC788\uB294\uC9C0 \uD655\uC778\uD574 \uC8FC\uC138\uC694." });
+      for (const path21 of invalidPaths) {
+        const row = help.createDiv({ cls: "ocop-quiz-note-item" });
+        row.createSpan({ text: path21 });
+        this.openButton(row, path21, path21);
+      }
+    }
+    search.focus();
+  }
+  openButton(row, path21, title) {
+    const button = row.createEl("button", { text: "\uB178\uD2B8 \uC5F4\uAE30", attr: { "aria-label": `${title} \uB178\uD2B8 \uC5F4\uAE30` } });
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      if (await openBankNote(this.app, path21)) this.close();
+      else await this.load();
+    });
+  }
+  removeButton(row, item) {
+    const button = row.createEl("button", { text: "\u2605 \uD574\uC81C", attr: { "aria-label": `${item.title} \uC990\uACA8\uCC3E\uAE30 \uD574\uC81C` } });
+    button.addEventListener("click", async () => {
+      if (this.removing) return;
+      this.removing = button.disabled = true;
+      try {
+        await questionBank(this.app).setFavorite(this.folder, item.questionId, false);
+      } catch (error) {
+        new import_obsidian13.Notice(error instanceof Error ? error.message : "\uC990\uACA8\uCC3E\uAE30\uB97C \uD574\uC81C\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
+      }
+      this.removing = false;
+      await this.load();
+    });
+  }
+  practice(queue, index) {
+    const { root } = this;
+    const item = queue[index];
+    root.empty();
+    const heading = root.createEl("h3", { text: `\uB2E4\uC2DC \uD480\uAE30 \xB7 ${index + 1} / ${queue.length}`, attr: { tabindex: "-1" } });
+    root.createEl("pre", { cls: "ocop-bank-text", text: item.question });
+    const answer = root.createDiv({ cls: "ocop-bank-answer" });
+    const buttons = root.createDiv({ cls: "ocop-setup-modal-buttons" });
+    buttons.createEl("button", { text: "\uBAA9\uB85D\uC73C\uB85C" }).addEventListener("click", () => void this.load());
+    const compare = buttons.createEl("button", { cls: "mod-cta", text: "\uC774\uC804 \uB2F5\uC548\uACFC \uBE44\uAD50" });
+    compare.disabled = true;
+    let response = "";
+    const update = (text) => {
+      response = text;
+      compare.disabled = !text.trim();
+    };
+    let choices;
+    if (item.meta.freeText) {
+      const input = answer.createEl("textarea", {
+        attr: { rows: "4", "aria-label": "\uC774\uBC88 \uB2F5\uC548", placeholder: "\uB2F5\uC744 \uC785\uB825\uD558\uC138\uC694", spellcheck: "false", autocomplete: "off" }
+      });
+      input.addEventListener("input", () => update(input.value));
+    } else {
+      const fieldset = answer.createEl("fieldset");
+      choices = fieldset;
+      fieldset.createEl("legend", { text: item.meta.multiSelect ? "\uD574\uB2F9\uD558\uB294 \uB2F5\uC744 \uBAA8\uB450 \uACE0\uB974\uC138\uC694." : "\uB2F5\uC744 \uD558\uB098 \uACE0\uB974\uC138\uC694." });
+      const options = item.meta.options.map((option) => {
+        const label = fieldset.createEl("label");
+        const input = label.createEl("input", {
+          attr: { type: item.meta.multiSelect ? "checkbox" : "radio", name: "ocop-bank-option", value: option.label }
+        });
+        label.createSpan({ text: `${option.label}. ${option.text}` });
+        input.addEventListener("change", () => update(options.filter((el) => el.checked).map((el) => el.value).join(", ")));
+        return input;
+      });
+    }
+    compare.addEventListener("click", () => {
+      if (!response.trim()) return;
+      compare.remove();
+      if (choices) choices.disabled = true;
+      else answer.empty();
+      for (const [title, text] of [["\uC774\uBC88 \uB2F5\uC548", response], ["\uC774\uC804 \uB2F5\uC548", item.answer], ["\uC774\uC804 \uD53C\uB4DC\uBC31", item.feedback]]) {
+        answer.createEl("strong", { text: title });
+        answer.createEl("pre", { cls: "ocop-bank-text", text });
+      }
+      const last = index + 1 === queue.length;
+      buttons.createEl("button", { cls: "mod-cta", text: last ? "\uC644\uB8CC" : "\uB2E4\uC74C \uBB38\uC81C" }).addEventListener("click", () => last ? this.close() : this.practice(queue, index + 1));
+      answer.setAttribute("tabindex", "-1");
+      answer.focus();
+    });
+    heading.focus();
+  }
+};
+
 // src/ui/modals/LearningSetupModal.ts
 var EMPTY_NOTE_READ_CONCURRENCY = 16;
 var PREVIEW_EXCERPT_CHARS = 1500;
@@ -14950,11 +15592,12 @@ function excerptOf(text) {
   return cut;
 }
 var NO_EVIDENCE = "No eligible course notes selected.";
-var LearningSetupModal = class extends import_obsidian13.Modal {
-  constructor(app, activeFilePath, initialMode, initialFocusText = "", recordSource = null) {
+var LearningSetupModal = class extends import_obsidian14.Modal {
+  constructor(app, activeFilePath, initialMode, initialFocusText = "", recordSource = null, questionBankFolder = DEFAULT_QUESTION_BANK_FOLDER) {
     super(app);
     this.activeFilePath = activeFilePath;
     this.recordSource = recordSource;
+    this.questionBankFolder = questionBankFolder;
     this.resolvePromise = null;
     this.learningScope = "current-note";
     this.selectedNotePaths = /* @__PURE__ */ new Set();
@@ -14966,6 +15609,7 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
     /** Notes found empty at Start; they count as no evidence. */
     this.emptyNotePaths = /* @__PURE__ */ new Set();
     this.starting = false;
+    this.practicing = false;
     this.records = [];
     this.selectedRecordPaths = /* @__PURE__ */ new Set();
     this.startSource = "materials";
@@ -14999,6 +15643,7 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
     this.renderContent();
   }
   renderContent() {
+    if (this.practicing) return;
     this.contentEl.empty();
     if (this.pendingStart) {
       this.renderStartPreview(this.pendingStart.result, this.pendingStart.bodies, this.pendingStart.excerpts);
@@ -15010,6 +15655,20 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
     });
     this.addModeTab(tabsEl, "quiz", "\uD034\uC988");
     this.addModeTab(tabsEl, "socratic", "\uC18C\uD06C\uB77C\uD14C\uC2A4\uC2DD \uB300\uD654");
+    if (this.mode === "quiz") {
+      const bank = this.contentEl.createEl("button", {
+        cls: "ocop-bank-entry",
+        text: "\u2605 \uC990\uACA8\uCC3E\uAE30\uC5D0\uC11C \uB2E4\uC2DC \uD480\uAE30",
+        attr: { type: "button", "aria-label": "\uC990\uACA8\uCC3E\uAE30\uC5D0\uC11C \uB2E4\uC2DC \uD480\uAE30" }
+      });
+      bank.addEventListener("click", () => {
+        if (this.starting) return;
+        this.practicing = true;
+        this.contentEl.empty();
+        const panel = this.contentEl.createDiv({ cls: "ocop-bank" });
+        void new QuestionBankPanel(this.app, panel, this.questionBankFolder, () => this.finish(null)).load();
+      });
+    }
     const introEl = this.contentEl.createDiv({ cls: "ocop-learning-setup-intro" });
     introEl.createEl("p", {
       text: this.mode === "quiz" ? "\uC790\uB8CC\uB97C \uBC14\uD0D5\uC73C\uB85C \uD655\uC778\uD558\uACE0, \uBC30\uC6B4 \uAC1C\uB150\uC744 \uC0C8 \uC0C1\uD669\uC5D0 \uC801\uC6A9\uD574 \uBD05\uB2C8\uB2E4." : "\uC9C8\uBB38\uACFC \uB300\uD654\uB85C \uC790\uB8CC \uC18D \uAC1C\uB150\uC744 \uC774\uD574\uD569\uB2C8\uB2E4. \uC120\uC218\uACFC\uBAA9 \uAE30\uCD08\uB098 \uC790\uB8CC \uC124\uBA85\uC774 \uBD80\uC871\uD55C \uBD80\uBD84\uC740 \uC26C\uC6B4 \uC608\uC2DC\uB85C \uBCF4\uCDA9\uD574\uC694."
@@ -15018,11 +15677,12 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
     const subjectRoot = getSubjectRoot(this.activeFilePath);
     const scopedNotes = subjectRoot ? allNotes.filter((notePath) => notePath === subjectRoot || notePath.startsWith(`${subjectRoot}/`)) : allNotes;
     const candidateNotes = this.useFullVault ? allNotes : scopedNotes;
-    const allFolders = Array.from(new Set(candidateNotes.map((notePath) => notePath.includes("/") ? notePath.split("/").slice(0, -1).join("/") : "").filter(Boolean))).sort();
+    const folderNotes = this.excludeBank(candidateNotes);
+    const allFolders = Array.from(new Set(folderNotes.map((notePath) => notePath.includes("/") ? notePath.split("/").slice(0, -1).join("/") : "").filter(Boolean))).sort();
     if (this.selectedNotePaths.size === 0 && this.activeFilePath) {
       this.selectedNotePaths.add(this.activeFilePath);
-    } else if (this.selectedNotePaths.size === 0 && candidateNotes.length > 0) {
-      this.selectedNotePaths.add(candidateNotes[0]);
+    } else if (this.selectedNotePaths.size === 0 && folderNotes.length > 0) {
+      this.selectedNotePaths.add(folderNotes[0]);
     }
     if (this.selectedFolderPaths.size === 0 && allFolders.length > 0) {
       this.selectedFolderPaths.add(allFolders[0]);
@@ -15036,7 +15696,7 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
     const renderDetails = () => {
       detailsEl.empty();
       if (subjectRoot) {
-        new import_obsidian13.Setting(detailsEl).setName("\uBC94\uC704 \uC120\uD0DD").setDesc(this.useFullVault ? "\uBCF4\uAD00\uD568 \uC804\uCCB4\uC5D0\uC11C \uB178\uD2B8\uB97C \uCC3E\uC2B5\uB2C8\uB2E4." : `${subjectRoot} \uC544\uB798\uC758 \uB178\uD2B8\uB97C \uD45C\uC2DC\uD569\uB2C8\uB2E4.`).addToggle((toggle) => {
+        new import_obsidian14.Setting(detailsEl).setName("\uBC94\uC704 \uC120\uD0DD").setDesc(this.useFullVault ? "\uBCF4\uAD00\uD568 \uC804\uCCB4\uC5D0\uC11C \uB178\uD2B8\uB97C \uCC3E\uC2B5\uB2C8\uB2E4." : `${subjectRoot} \uC544\uB798\uC758 \uB178\uD2B8\uB97C \uD45C\uC2DC\uD569\uB2C8\uB2E4.`).addToggle((toggle) => {
           toggle.setValue(this.useFullVault).onChange((value) => {
             this.useFullVault = value;
             this.selectedNotePaths.clear();
@@ -15089,7 +15749,7 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
           });
           folderItem.createSpan({ text: folderPath });
         }
-        const folderNoteCount = candidateNotes.filter(
+        const folderNoteCount = folderNotes.filter(
           (notePath) => Array.from(this.selectedFolderPaths).some((folderPath) => notePath.startsWith(`${folderPath}/`) || notePath === folderPath)
         ).length;
         detailsEl.createDiv({
@@ -15100,7 +15760,7 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
       updateSummary();
     };
     if (showMaterials) {
-      new import_obsidian13.Setting(contextEl).setName("\uD559\uC2B5 \uC790\uB8CC").setDesc("\uC0AC\uC2E4\uACFC \uAC1C\uB150\uC758 \uADFC\uAC70\uAC00 \uB418\uB294 \uB178\uD2B8\uB97C \uACE0\uB985\uB2C8\uB2E4. \uC900\uBE44 \uBC29\uBC95\uC744 \uC801\uC740 \uB178\uD2B8(Brief\xB7\uAC1C\uC694 \uB4F1)\uB97C \uD568\uAED8 \uACE0\uB974\uBA74 \uADF8 \uC9C0\uC2DC\uC5D0 \uB9DE\uCDB0 \uC9C4\uD589\uD569\uB2C8\uB2E4.").addDropdown((dropdown) => {
+      new import_obsidian14.Setting(contextEl).setName("\uD559\uC2B5 \uC790\uB8CC").setDesc("\uC0AC\uC2E4\uACFC \uAC1C\uB150\uC758 \uADFC\uAC70\uAC00 \uB418\uB294 \uB178\uD2B8\uB97C \uACE0\uB985\uB2C8\uB2E4. \uC900\uBE44 \uBC29\uBC95\uC744 \uC801\uC740 \uB178\uD2B8(Brief\xB7\uAC1C\uC694 \uB4F1)\uB97C \uD568\uAED8 \uACE0\uB974\uBA74 \uADF8 \uC9C0\uC2DC\uC5D0 \uB9DE\uCDB0 \uC9C4\uD589\uD569\uB2C8\uB2E4.").addDropdown((dropdown) => {
         if (this.activeFilePath) {
           dropdown.addOption("current-note", "\uD604\uC7AC \uB178\uD2B8");
         }
@@ -15123,7 +15783,7 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
         text: "\uC120\uC218 \uC9C0\uC2DD\uC774 \uBE44\uC5B4 \uC788\uAC70\uB098 \uC790\uB8CC\uC758 \uC124\uBA85\uC774 \uBD80\uC871\uD558\uBA74, \uC774\uD574\uC5D0 \uD544\uC694\uD55C \uB9CC\uD07C \uC26C\uC6B4 \uC608\uC2DC\uB85C \uC124\uBA85\uD55C \uB4A4 \uD559\uC2B5 \uC8FC\uC81C\uC640 \uC5F0\uACB0\uD569\uB2C8\uB2E4."
       });
     }
-    new import_obsidian13.Setting(this.contentEl).setName("\uC9D1\uC911\uD560 \uC8FC\uC81C (\uC120\uD0DD)").setDesc("\uC608: \uC815\uADDC\uD654, \uC870\uAC74\uBD80\uD655\uB960, \uC2E0\uB8B0\uAD6C\uAC04").addText((text) => {
+    new import_obsidian14.Setting(this.contentEl).setName("\uC9D1\uC911\uD560 \uC8FC\uC81C (\uC120\uD0DD)").setDesc("\uC608: \uC815\uADDC\uD654, \uC870\uAC74\uBD80\uD655\uB960, \uC2E0\uB8B0\uAD6C\uAC04").addText((text) => {
       text.setPlaceholder("\uBE44\uC6B0\uBA74 \uC120\uD0DD\uD55C \uBC94\uC704 \uC804\uCCB4\uC5D0\uC11C \uC2DC\uC791\uD569\uB2C8\uB2E4").setValue(this.focusText).onChange((value) => {
         this.focusText = value.trim();
       });
@@ -15155,7 +15815,7 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
       for (const path21 of await this.findEmptyNotes(paths)) this.emptyNotePaths.add(path21);
       const checked = new Set(paths);
       if (this.buildScope().paths.some((path21) => !checked.has(path21))) {
-        new import_obsidian13.Notice("\uC790\uB8CC\uB97C \uD655\uC778\uD558\uB294 \uB3D9\uC548 \uC120\uD0DD\uC774 \uBC14\uB00C\uC5C8\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC2DC\uC791\uD574 \uC8FC\uC138\uC694.");
+        new import_obsidian14.Notice("\uC790\uB8CC\uB97C \uD655\uC778\uD558\uB294 \uB3D9\uC548 \uC120\uD0DD\uC774 \uBC14\uB00C\uC5C8\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC2DC\uC791\uD574 \uC8FC\uC138\uC694.");
         return;
       }
       const result = this.buildResult();
@@ -15178,7 +15838,7 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
   async startFromRecords() {
     const selected = this.selectedRecords();
     if (selected.length === 0) {
-      new import_obsidian13.Notice("\uBCF5\uC2B5\uD560 \uD559\uC2B5 \uAE30\uB85D\uC744 \uD558\uB098 \uC774\uC0C1 \uC120\uD0DD\uD558\uC138\uC694.");
+      new import_obsidian14.Notice("\uBCF5\uC2B5\uD560 \uD559\uC2B5 \uAE30\uB85D\uC744 \uD558\uB098 \uC774\uC0C1 \uC120\uD0DD\uD558\uC138\uC694.");
       return;
     }
     let bodies;
@@ -15186,11 +15846,11 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
       bodies = await readRecordBodies(this.recordSource.fs, selected.map((record) => record.path));
       buildRecordContext(this.entry, bodies);
       if (this.entry === "continue" && !bodies.some((body) => body.canContinue)) {
-        new import_obsidian13.Notice("\uC120\uD0DD\uD55C \uAE30\uB85D \uC911 \uB0A8\uC740 \uC9C8\uBB38\uC774 \uC788\uB294 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.");
+        new import_obsidian14.Notice("\uC120\uD0DD\uD55C \uAE30\uB85D \uC911 \uB0A8\uC740 \uC9C8\uBB38\uC774 \uC788\uB294 \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.");
         return;
       }
     } catch (error) {
-      new import_obsidian13.Notice(error instanceof RecordBudgetError || error instanceof Error ? error.message : "\uAE30\uB85D\uC744 \uC77D\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
+      new import_obsidian14.Notice(error instanceof RecordBudgetError || error instanceof Error ? error.message : "\uAE30\uB85D\uC744 \uC77D\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
       return;
     }
     const result = this.buildResult(bodies);
@@ -15209,7 +15869,7 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
     const isEmpty = async (path21) => {
       var _a, _b;
       const file = (_b = (_a = this.app.vault).getAbstractFileByPath) == null ? void 0 : _b.call(_a, path21);
-      if (!(file instanceof import_obsidian13.TFile)) return true;
+      if (!(file instanceof import_obsidian14.TFile)) return true;
       try {
         const text = await this.app.vault.cachedRead(file);
         this.sourceFingerprints.set(path21, sha256(text));
@@ -15233,7 +15893,7 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
   canStart(result) {
     if (result.mode === "socratic" && result.referenceOnly) return true;
     if (!result.hasSourceNotes) {
-      new import_obsidian13.Notice("\uD559\uC2B5\uC5D0 \uC4F8 \uB178\uD2B8\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4. \uB0B4\uC6A9\uC774 \uC788\uB294 \uB178\uD2B8\uB97C \uC120\uD0DD\uD558\uC138\uC694.");
+      new import_obsidian14.Notice("\uD559\uC2B5\uC5D0 \uC4F8 \uB178\uD2B8\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4. \uB0B4\uC6A9\uC774 \uC788\uB294 \uB178\uD2B8\uB97C \uC120\uD0DD\uD558\uC138\uC694.");
       return false;
     }
     return true;
@@ -15258,7 +15918,7 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
     });
   }
   renderQuizSettings() {
-    new import_obsidian13.Setting(this.contentEl).setName("\uBB38\uC81C \uC218").addDropdown((dropdown) => {
+    new import_obsidian14.Setting(this.contentEl).setName("\uBB38\uC81C \uC218").addDropdown((dropdown) => {
       for (const count2 of ["3", "4", "5", "6", "7", "8", "9", "10"]) {
         dropdown.addOption(count2, `${count2}\uBB38\uC81C`);
       }
@@ -15266,7 +15926,7 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
         this.questionCount = value;
       });
     });
-    new import_obsidian13.Setting(this.contentEl).setName("\uB09C\uC774\uB3C4").addDropdown((dropdown) => {
+    new import_obsidian14.Setting(this.contentEl).setName("\uB09C\uC774\uB3C4").addDropdown((dropdown) => {
       dropdown.addOption("\uD558", "\uD558 \u2014 \uAE30\uBCF8 \uAC1C\uB150 \uD655\uC778");
       dropdown.addOption("\uC911", "\uC911 \u2014 \uC885\uD569 \uC774\uD574 (\uAE30\uBCF8\uAC12)");
       dropdown.addOption("\uC0C1", "\uC0C1 \u2014 \uC2EC\uD654 (\uC6F9 \uAC80\uC0C9 \uC790\uB3D9 \uD65C\uC131\uD654)");
@@ -15374,7 +16034,7 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
       sectionEl.createDiv({ cls: "setting-item-description", text: "\uC800\uC7A5\uB41C \uD559\uC2B5 \uAE30\uB85D\uC774 \uC544\uC9C1 \uC5C6\uC2B5\uB2C8\uB2E4." });
     }
     let pathInput = "";
-    new import_obsidian13.Setting(sectionEl).setName("\uB2E4\uB978 \uAE30\uB85D \uC5F4\uAE30").setDesc("\uB2E4\uB978 \uC704\uCE58\uC5D0 \uC788\uB294 \uAE30\uB85D \uD30C\uC77C\uC758 \uBCF4\uAD00\uD568 \uACBD\uB85C\uB97C \uC785\uB825\uD574 \uBAA9\uB85D\uC5D0 \uCD94\uAC00\uD569\uB2C8\uB2E4.").addText((text) => text.setPlaceholder("\uD3F4\uB354/\uAE30\uB85D.md").onChange((value) => {
+    new import_obsidian14.Setting(sectionEl).setName("\uB2E4\uB978 \uAE30\uB85D \uC5F4\uAE30").setDesc("\uB2E4\uB978 \uC704\uCE58\uC5D0 \uC788\uB294 \uAE30\uB85D \uD30C\uC77C\uC758 \uBCF4\uAD00\uD568 \uACBD\uB85C\uB97C \uC785\uB825\uD574 \uBAA9\uB85D\uC5D0 \uCD94\uAC00\uD569\uB2C8\uB2E4.").addText((text) => text.setPlaceholder("\uD3F4\uB354/\uAE30\uB85D.md").onChange((value) => {
       pathInput = value.trim();
     })).addButton((button) => button.setButtonText("\uCD94\uAC00").onClick(() => {
       void this.addRecordByPath(pathInput);
@@ -15561,6 +16221,9 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
       prompt: buildSocraticPrompt({ scopeInstruction, focusText, supportLevel: 1, recordContext, referenceOnly })
     };
   }
+  excludeBank(paths) {
+    return paths.filter((path21) => !isQuestionBankPath(path21, this.questionBankFolder));
+  }
   buildScope() {
     let candidates;
     let displayScope;
@@ -15573,7 +16236,8 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
       displayScope = "";
     } else {
       const selectedFolders = Array.from(this.selectedFolderPaths);
-      candidates = getFolderNotePaths(this.app.vault.getMarkdownFiles().map((file) => file.path), selectedFolders);
+      const paths2 = this.app.vault.getMarkdownFiles().map((file) => file.path);
+      candidates = this.excludeBank(getFolderNotePaths(paths2, selectedFolders));
       displayScope = selectedFolders.length === 1 ? `\uD3F4\uB354 \xB7 ${summarizeFolder(selectedFolders[0])}` : `\uD3F4\uB354 ${selectedFolders.length}\uAC1C`;
     }
     const paths = candidates.filter((path21) => !this.emptyNotePaths.has(path21));
@@ -15609,8 +16273,8 @@ var LearningSetupModal = class extends import_obsidian13.Modal {
 };
 
 // src/ui/modals/UnsafeAgyAgentConsentModal.ts
-var import_obsidian14 = require("obsidian");
-var UnsafeAgyAgentConsentModal = class extends import_obsidian14.Modal {
+var import_obsidian15 = require("obsidian");
+var UnsafeAgyAgentConsentModal = class extends import_obsidian15.Modal {
   constructor(app, onResolve) {
     super(app);
     this.onResolve = onResolve;
@@ -15626,7 +16290,7 @@ var UnsafeAgyAgentConsentModal = class extends import_obsidian14.Modal {
       text: "\uC124\uC815\uC744 \uCF1C\uB3C4 Agent\uB85C \uBC14\uAFC0 \uB54C\uB9C8\uB2E4 \uB2E4\uC2DC \uD655\uC778\uD569\uB2C8\uB2E4. \uCDE8\uC18C\uD558\uAC70\uB098 \uCC3D\uC744 \uB2EB\uC73C\uBA74 \uAEBC\uC9C4 \uC0C1\uD0DC\uB97C \uC720\uC9C0\uD569\uB2C8\uB2E4.",
       cls: "setting-item-description"
     });
-    new import_obsidian14.Setting(this.contentEl).addButton((button) => button.setButtonText("\uCDE8\uC18C").onClick(() => this.finish(false))).addButton((button) => button.setButtonText("\uC704\uD5D8\uC744 \uC774\uD574\uD558\uACE0 \uD5C8\uC6A9").setWarning().onClick(() => this.finish(true)));
+    new import_obsidian15.Setting(this.contentEl).addButton((button) => button.setButtonText("\uCDE8\uC18C").onClick(() => this.finish(false))).addButton((button) => button.setButtonText("\uC704\uD5D8\uC744 \uC774\uD574\uD558\uACE0 \uD5C8\uC6A9").setWarning().onClick(() => this.finish(true)));
   }
   finish(accepted) {
     this.answered = true;
@@ -15640,7 +16304,7 @@ var UnsafeAgyAgentConsentModal = class extends import_obsidian14.Modal {
 };
 
 // src/ui/renderers/AskUserQuestionRenderer.ts
-var import_obsidian15 = require("obsidian");
+var import_obsidian16 = require("obsidian");
 function parseAskUserQuestionInput(input) {
   if (!input || typeof input !== "object") return null;
   const questions = input.questions;
@@ -15700,16 +16364,16 @@ function finalizeAskUserQuestionBlock(state, answers, isError, questions) {
   state.headerEl.setAttribute("aria-expanded", "false");
   const iconEl = state.headerEl.createDiv({ cls: "ocop-ask-question-icon" });
   iconEl.setAttribute("aria-hidden", "true");
-  (0, import_obsidian15.setIcon)(iconEl, "help-circle");
+  (0, import_obsidian16.setIcon)(iconEl, "help-circle");
   const labelEl = state.headerEl.createDiv({ cls: "ocop-ask-question-label" });
   labelEl.setText("Clarification");
   const countEl = state.headerEl.createDiv({ cls: "ocop-ask-question-count" });
   countEl.setText(questionCount === 1 ? "1 question" : `${questionCount} questions`);
   const statusEl = state.headerEl.createDiv({ cls: `ocop-ask-question-status status-${isError ? "error" : "completed"}` });
   if (isError) {
-    (0, import_obsidian15.setIcon)(statusEl, "x");
+    (0, import_obsidian16.setIcon)(statusEl, "x");
   } else {
-    (0, import_obsidian15.setIcon)(statusEl, "check");
+    (0, import_obsidian16.setIcon)(statusEl, "check");
   }
   state.contentEl.empty();
   state.contentEl.style.display = "none";
@@ -15760,7 +16424,7 @@ function renderStoredAskUserQuestion(parentEl, toolCall) {
   headerEl.setAttribute("aria-label", `Clarification - ${toolCall.status}`);
   const iconEl = headerEl.createDiv({ cls: "ocop-ask-question-icon" });
   iconEl.setAttribute("aria-hidden", "true");
-  (0, import_obsidian15.setIcon)(iconEl, "help-circle");
+  (0, import_obsidian16.setIcon)(iconEl, "help-circle");
   const labelEl = headerEl.createDiv({ cls: "ocop-ask-question-label" });
   labelEl.setText("Clarification");
   const countEl = headerEl.createDiv({ cls: "ocop-ask-question-count" });
@@ -15768,9 +16432,9 @@ function renderStoredAskUserQuestion(parentEl, toolCall) {
   const statusEl = headerEl.createDiv({ cls: `ocop-ask-question-status status-${toolCall.status}` });
   statusEl.setAttribute("aria-label", `Status: ${toolCall.status}`);
   if (isCompleted) {
-    (0, import_obsidian15.setIcon)(statusEl, "check");
+    (0, import_obsidian16.setIcon)(statusEl, "check");
   } else if (isError) {
-    (0, import_obsidian15.setIcon)(statusEl, "x");
+    (0, import_obsidian16.setIcon)(statusEl, "x");
   }
   const contentEl = wrapperEl.createDiv({ cls: "ocop-ask-question-content" });
   contentEl.style.display = "none";
@@ -15933,7 +16597,7 @@ function isBinaryContent(content) {
 }
 
 // src/ui/renderers/SubagentRenderer.ts
-var import_obsidian17 = require("obsidian");
+var import_obsidian18 = require("obsidian");
 
 // src/ui/utils/collapsible.ts
 function setupCollapsible(wrapperEl, headerEl, contentEl, state, options = {}) {
@@ -15984,7 +16648,7 @@ function collapseElement(wrapperEl, headerEl, contentEl, state) {
 }
 
 // src/ui/renderers/ToolCallRenderer.ts
-var import_obsidian16 = require("obsidian");
+var import_obsidian17 = require("obsidian");
 
 // src/features/chat/constants.ts
 var MCP_ICON_SVG = `<svg fill="currentColor" fill-rule="evenodd" height="1em" viewBox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><title>MCP</title><path d="M15.688 2.343a2.588 2.588 0 00-3.61 0l-9.626 9.44a.863.863 0 01-1.203 0 .823.823 0 010-1.18l9.626-9.44a4.313 4.313 0 016.016 0 4.116 4.116 0 011.204 3.54 4.3 4.3 0 013.609 1.18l.05.05a4.115 4.115 0 010 5.9l-8.706 8.537a.274.274 0 000 .393l1.788 1.754a.823.823 0 010 1.18.863.863 0 01-1.203 0l-1.788-1.753a1.92 1.92 0 010-2.754l8.706-8.538a2.47 2.47 0 000-3.54l-.05-.049a2.588 2.588 0 00-3.607-.003l-7.172 7.034-.002.002-.098.097a.863.863 0 01-1.204 0 .823.823 0 010-1.18l7.273-7.133a2.47 2.47 0 00-.003-3.537z"></path><path d="M14.485 4.703a.823.823 0 000-1.18.863.863 0 00-1.204 0l-7.119 6.982a4.115 4.115 0 000 5.9 4.314 4.314 0 006.016 0l7.12-6.982a.823.823 0 000-1.18.863.863 0 00-1.204 0l-7.119 6.982a2.588 2.588 0 01-3.61 0 2.47 2.47 0 010-3.54l7.12-6.982z"></path></svg>`;
@@ -16002,7 +16666,7 @@ function setToolIcon(el, name) {
   if (icon === MCP_ICON_MARKER) {
     el.innerHTML = MCP_ICON_SVG;
   } else {
-    (0, import_obsidian16.setIcon)(el, icon);
+    (0, import_obsidian17.setIcon)(el, icon);
   }
 }
 function parseMcpToolName(name) {
@@ -16197,11 +16861,11 @@ function createToolCallDOM(parentEl, toolCall) {
 }
 function setStatusIcon(statusEl, status) {
   if (status === "completed") {
-    (0, import_obsidian16.setIcon)(statusEl, "check");
+    (0, import_obsidian17.setIcon)(statusEl, "check");
   } else if (status === "error") {
-    (0, import_obsidian16.setIcon)(statusEl, "x");
+    (0, import_obsidian17.setIcon)(statusEl, "x");
   } else if (status === "blocked") {
-    (0, import_obsidian16.setIcon)(statusEl, "shield-off");
+    (0, import_obsidian17.setIcon)(statusEl, "shield-off");
   }
 }
 function renderToolCall(parentEl, toolCall, toolCallElements) {
@@ -16288,7 +16952,7 @@ function createSubagentBlock(parentEl, taskToolId, taskInput) {
   headerEl.setAttribute("aria-label", `Subagent task: ${truncateDescription(description)} - click to expand`);
   const iconEl = headerEl.createDiv({ cls: "ocop-subagent-icon" });
   iconEl.setAttribute("aria-hidden", "true");
-  (0, import_obsidian17.setIcon)(iconEl, "bot");
+  (0, import_obsidian18.setIcon)(iconEl, "bot");
   const labelEl = headerEl.createDiv({ cls: "ocop-subagent-label" });
   labelEl.setText(truncateDescription(description));
   const countEl = headerEl.createDiv({ cls: "ocop-subagent-count" });
@@ -16359,9 +17023,9 @@ function finalizeSubagentBlock(state, result, isError) {
   state.statusEl.addClass(`status-${state.info.status}`);
   state.statusEl.empty();
   if (state.info.status === "completed") {
-    (0, import_obsidian17.setIcon)(state.statusEl, "check");
+    (0, import_obsidian18.setIcon)(state.statusEl, "check");
   } else {
-    (0, import_obsidian17.setIcon)(state.statusEl, "x");
+    (0, import_obsidian18.setIcon)(state.statusEl, "x");
   }
   if (state.info.status === "completed") {
     state.wrapperEl.addClass("done");
@@ -16392,7 +17056,7 @@ function renderStoredSubagent(parentEl, subagent) {
   headerEl.setAttribute("aria-label", `Subagent task: ${truncateDescription(subagent.description)} - ${toolCount} tool uses - Status: ${subagent.status}`);
   const iconEl = headerEl.createDiv({ cls: "ocop-subagent-icon" });
   iconEl.setAttribute("aria-hidden", "true");
-  (0, import_obsidian17.setIcon)(iconEl, "bot");
+  (0, import_obsidian18.setIcon)(iconEl, "bot");
   const labelEl = headerEl.createDiv({ cls: "ocop-subagent-label" });
   labelEl.setText(truncateDescription(subagent.description));
   const countEl = headerEl.createDiv({ cls: "ocop-subagent-count" });
@@ -16400,9 +17064,9 @@ function renderStoredSubagent(parentEl, subagent) {
   const statusEl = headerEl.createDiv({ cls: `ocop-subagent-status status-${subagent.status}` });
   statusEl.setAttribute("aria-label", `Status: ${subagent.status}`);
   if (subagent.status === "completed") {
-    (0, import_obsidian17.setIcon)(statusEl, "check");
+    (0, import_obsidian18.setIcon)(statusEl, "check");
   } else if (subagent.status === "error") {
-    (0, import_obsidian17.setIcon)(statusEl, "x");
+    (0, import_obsidian18.setIcon)(statusEl, "x");
   } else {
     statusEl.createSpan({ cls: "ocop-spinner" });
   }
@@ -16481,7 +17145,7 @@ function createAsyncSubagentBlock(parentEl, taskToolId, taskInput) {
   headerEl.setAttribute("aria-label", `Background task: ${description} - Status: \uBC31\uADF8\uB77C\uC6B4\uB4DC \uC791\uC5C5 \uC911`);
   const iconEl = headerEl.createDiv({ cls: "ocop-subagent-icon" });
   iconEl.setAttribute("aria-hidden", "true");
-  (0, import_obsidian17.setIcon)(iconEl, "bot");
+  (0, import_obsidian18.setIcon)(iconEl, "bot");
   const labelEl = headerEl.createDiv({ cls: "ocop-subagent-label" });
   labelEl.setText(truncateDescription(description));
   const statusTextEl = headerEl.createDiv({ cls: "ocop-subagent-status-text" });
@@ -16530,9 +17194,9 @@ function finalizeAsyncSubagent(state, result, isError) {
   state.statusEl.addClass(`status-${isError ? "error" : "completed"}`);
   state.statusEl.empty();
   if (isError) {
-    (0, import_obsidian17.setIcon)(state.statusEl, "x");
+    (0, import_obsidian18.setIcon)(state.statusEl, "x");
   } else {
-    (0, import_obsidian17.setIcon)(state.statusEl, "check");
+    (0, import_obsidian18.setIcon)(state.statusEl, "check");
   }
   if (isError) {
     state.wrapperEl.addClass("error");
@@ -16560,7 +17224,7 @@ function markAsyncSubagentOrphaned(state) {
   state.statusTextEl.setText("Orphaned");
   state.statusEl.className = "ocop-subagent-status status-error";
   state.statusEl.empty();
-  (0, import_obsidian17.setIcon)(state.statusEl, "alert-circle");
+  (0, import_obsidian18.setIcon)(state.statusEl, "alert-circle");
   state.wrapperEl.addClass("error");
   state.wrapperEl.addClass("orphaned");
   state.contentEl.empty();
@@ -16588,7 +17252,7 @@ function renderStoredAsyncSubagent(parentEl, subagent) {
   headerEl.setAttribute("aria-label", `Background task: ${subagent.description} - Status: ${statusText}`);
   const iconEl = headerEl.createDiv({ cls: "ocop-subagent-icon" });
   iconEl.setAttribute("aria-hidden", "true");
-  (0, import_obsidian17.setIcon)(iconEl, "bot");
+  (0, import_obsidian18.setIcon)(iconEl, "bot");
   const labelEl = headerEl.createDiv({ cls: "ocop-subagent-label" });
   labelEl.setText(truncateDescription(subagent.description));
   const statusTextEl = headerEl.createDiv({ cls: "ocop-subagent-status-text" });
@@ -16597,9 +17261,9 @@ function renderStoredAsyncSubagent(parentEl, subagent) {
   const statusEl = headerEl.createDiv({ cls: `ocop-subagent-status ${statusIconClass}` });
   statusEl.setAttribute("aria-label", `Status: ${statusText}`);
   if (subagent.asyncStatus === "completed") {
-    (0, import_obsidian17.setIcon)(statusEl, "check");
+    (0, import_obsidian18.setIcon)(statusEl, "check");
   } else if (subagent.asyncStatus === "error" || subagent.asyncStatus === "orphaned") {
-    (0, import_obsidian17.setIcon)(statusEl, subagent.asyncStatus === "orphaned" ? "alert-circle" : "x");
+    (0, import_obsidian18.setIcon)(statusEl, subagent.asyncStatus === "orphaned" ? "alert-circle" : "x");
   }
   const contentEl = wrapperEl.createDiv({ cls: "ocop-subagent-content" });
   const statusRow = contentEl.createDiv({ cls: "ocop-subagent-done" });
@@ -16741,7 +17405,7 @@ function extractLastTodosFromMessages(messages) {
 }
 
 // src/ui/renderers/WriteEditRenderer.ts
-var import_obsidian18 = require("obsidian");
+var import_obsidian19 = require("obsidian");
 function shortenPath2(filePath, maxLength = 40) {
   if (!filePath) return "file";
   const normalized = filePath.replace(/\\/g, "/");
@@ -16777,7 +17441,7 @@ function createWriteEditBlock(parentEl, toolCall) {
   headerEl.setAttribute("aria-label", `${toolName}: ${shortenPath2(filePath)} - click to expand`);
   const iconEl = headerEl.createDiv({ cls: "ocop-write-edit-icon" });
   iconEl.setAttribute("aria-hidden", "true");
-  (0, import_obsidian18.setIcon)(iconEl, toolName === TOOL_EDIT ? "file-pen" : "file-plus");
+  (0, import_obsidian19.setIcon)(iconEl, toolName === TOOL_EDIT ? "file-pen" : "file-plus");
   const labelEl = headerEl.createDiv({ cls: "ocop-write-edit-label" });
   labelEl.setText(`${toolName}: ${shortenPath2(filePath)}`);
   const statsEl = headerEl.createDiv({ cls: "ocop-write-edit-stats" });
@@ -16845,7 +17509,7 @@ function finalizeWriteEditBlock(state, isError) {
   state.statusEl.empty();
   if (isError) {
     state.statusEl.addClass("status-error");
-    (0, import_obsidian18.setIcon)(state.statusEl, "x");
+    (0, import_obsidian19.setIcon)(state.statusEl, "x");
     state.statusEl.setAttribute("aria-label", "Status: error");
     if (!state.diffLines) {
       state.contentEl.empty();
@@ -16876,7 +17540,7 @@ function renderStoredWriteEdit(parentEl, toolCall) {
   headerEl.setAttribute("role", "button");
   const iconEl = headerEl.createDiv({ cls: "ocop-write-edit-icon" });
   iconEl.setAttribute("aria-hidden", "true");
-  (0, import_obsidian18.setIcon)(iconEl, toolName === TOOL_EDIT ? "file-pen" : "file-plus");
+  (0, import_obsidian19.setIcon)(iconEl, toolName === TOOL_EDIT ? "file-pen" : "file-plus");
   const labelEl = headerEl.createDiv({ cls: "ocop-write-edit-label" });
   labelEl.setText(`${toolName}: ${shortenPath2(filePath)}`);
   const statsEl = headerEl.createDiv({ cls: "ocop-write-edit-stats" });
@@ -16898,7 +17562,7 @@ function renderStoredWriteEdit(parentEl, toolCall) {
   const statusEl = headerEl.createDiv({ cls: "ocop-write-edit-status" });
   if (isError) {
     statusEl.addClass("status-error");
-    (0, import_obsidian18.setIcon)(statusEl, "x");
+    (0, import_obsidian19.setIcon)(statusEl, "x");
   }
   const contentEl = wrapperEl.createDiv({ cls: "ocop-write-edit-content" });
   const row = contentEl.createDiv({ cls: "ocop-write-edit-diff-row" });
@@ -16927,8 +17591,8 @@ function renderStoredWriteEdit(parentEl, toolCall) {
 }
 
 // src/ui/settings/EnvSnippetManager.ts
-var import_obsidian19 = require("obsidian");
-var EnvSnippetModal = class extends import_obsidian19.Modal {
+var import_obsidian20 = require("obsidian");
+var EnvSnippetModal = class extends import_obsidian20.Modal {
   constructor(app, plugin, snippet, onSave) {
     super(app);
     this.plugin = plugin;
@@ -16955,7 +17619,7 @@ var EnvSnippetModal = class extends import_obsidian19.Modal {
       var _a;
       const name = nameEl.value.trim();
       if (!name) {
-        new import_obsidian19.Notice("Please enter a name for the snippet");
+        new import_obsidian20.Notice("Please enter a name for the snippet");
         return;
       }
       const snippet = {
@@ -16967,19 +17631,19 @@ var EnvSnippetModal = class extends import_obsidian19.Modal {
       this.onSave(snippet);
       this.close();
     };
-    new import_obsidian19.Setting(contentEl).setName("Name").setDesc("A descriptive name for this environment configuration").addText((text) => {
+    new import_obsidian20.Setting(contentEl).setName("Name").setDesc("A descriptive name for this environment configuration").addText((text) => {
       var _a;
       nameEl = text.inputEl;
       text.setValue(((_a = this.snippet) == null ? void 0 : _a.name) || "");
       text.inputEl.addEventListener("keydown", handleKeyDown);
     });
-    new import_obsidian19.Setting(contentEl).setName("Description").setDesc("Optional description").addText((text) => {
+    new import_obsidian20.Setting(contentEl).setName("Description").setDesc("Optional description").addText((text) => {
       var _a;
       descEl = text.inputEl;
       text.setValue(((_a = this.snippet) == null ? void 0 : _a.description) || "");
       text.inputEl.addEventListener("keydown", handleKeyDown);
     });
-    const envVarsSetting = new import_obsidian19.Setting(contentEl).setName("Environment variables").setDesc("KEY=VALUE format, one per line").addTextArea((text) => {
+    const envVarsSetting = new import_obsidian20.Setting(contentEl).setName("Environment variables").setDesc("KEY=VALUE format, one per line").addTextArea((text) => {
       var _a, _b;
       envVarsEl = text.inputEl;
       const envVarsToShow = (_b = (_a = this.snippet) == null ? void 0 : _a.envVars) != null ? _b : this.plugin.settings.environmentVariables;
@@ -17020,7 +17684,7 @@ var EnvSnippetManager = class {
       cls: "ocop-settings-action-btn",
       attr: { "aria-label": "Save current" }
     });
-    (0, import_obsidian19.setIcon)(saveBtn, "plus");
+    (0, import_obsidian20.setIcon)(saveBtn, "plus");
     saveBtn.addEventListener("click", () => this.saveCurrentEnv());
     const snippets = this.plugin.settings.envSnippets;
     if (snippets.length === 0) {
@@ -17044,7 +17708,7 @@ var EnvSnippetManager = class {
         cls: "ocop-settings-action-btn",
         attr: { "aria-label": "Insert" }
       });
-      (0, import_obsidian19.setIcon)(restoreBtn, "clipboard-paste");
+      (0, import_obsidian20.setIcon)(restoreBtn, "clipboard-paste");
       restoreBtn.addEventListener("click", async () => {
         await this.insertSnippet(snippet);
       });
@@ -17052,7 +17716,7 @@ var EnvSnippetManager = class {
         cls: "ocop-settings-action-btn",
         attr: { "aria-label": "Edit" }
       });
-      (0, import_obsidian19.setIcon)(editBtn, "pencil");
+      (0, import_obsidian20.setIcon)(editBtn, "pencil");
       editBtn.addEventListener("click", () => {
         this.editSnippet(snippet);
       });
@@ -17060,7 +17724,7 @@ var EnvSnippetManager = class {
         cls: "ocop-settings-action-btn ocop-settings-delete-btn",
         attr: { "aria-label": "Delete" }
       });
-      (0, import_obsidian19.setIcon)(deleteBtn, "trash-2");
+      (0, import_obsidian20.setIcon)(deleteBtn, "trash-2");
       deleteBtn.addEventListener("click", async () => {
         if (confirm(`Delete environment snippet "${snippet.name}"?`)) {
           await this.deleteSnippet(snippet);
@@ -17077,7 +17741,7 @@ var EnvSnippetManager = class {
         this.plugin.settings.envSnippets.push(snippet);
         await this.plugin.saveSettings();
         this.render();
-        new import_obsidian19.Notice(`Environment snippet "${snippet.name}" saved`);
+        new import_obsidian20.Notice(`Environment snippet "${snippet.name}" saved`);
       }
     );
     modal.open();
@@ -17115,7 +17779,7 @@ var EnvSnippetManager = class {
           this.plugin.settings.envSnippets[index] = updatedSnippet;
           await this.plugin.saveSettings();
           this.render();
-          new import_obsidian19.Notice(`Environment snippet "${updatedSnippet.name}" updated`);
+          new import_obsidian20.Notice(`Environment snippet "${updatedSnippet.name}" updated`);
         }
       }
     );
@@ -17125,7 +17789,7 @@ var EnvSnippetManager = class {
     this.plugin.settings.envSnippets = this.plugin.settings.envSnippets.filter((s) => s.id !== snippet.id);
     await this.plugin.saveSettings();
     this.render();
-    new import_obsidian19.Notice(`Environment snippet "${snippet.name}" deleted`);
+    new import_obsidian20.Notice(`Environment snippet "${snippet.name}" deleted`);
   }
   refresh() {
     this.render();
@@ -17133,8 +17797,8 @@ var EnvSnippetManager = class {
 };
 
 // src/ui/settings/SlashCommandSettings.ts
-var import_obsidian20 = require("obsidian");
-var SlashCommandModal = class extends import_obsidian20.Modal {
+var import_obsidian21 = require("obsidian");
+var SlashCommandModal = class extends import_obsidian21.Modal {
   constructor(app, plugin, existingCmd, onSave) {
     super(app);
     this.plugin = plugin;
@@ -17150,34 +17814,34 @@ var SlashCommandModal = class extends import_obsidian20.Modal {
     let hintInput;
     let modelInput;
     let toolsInput;
-    new import_obsidian20.Setting(contentEl).setName("Command name").setDesc('The name used after / (e.g., "review" for /review)').addText((text) => {
+    new import_obsidian21.Setting(contentEl).setName("Command name").setDesc('The name used after / (e.g., "review" for /review)').addText((text) => {
       var _a;
       nameInput = text.inputEl;
       text.setValue(((_a = this.existingCmd) == null ? void 0 : _a.name) || "").setPlaceholder("review-code");
     });
-    new import_obsidian20.Setting(contentEl).setName("Description").setDesc("Optional description shown in dropdown").addText((text) => {
+    new import_obsidian21.Setting(contentEl).setName("Description").setDesc("Optional description shown in dropdown").addText((text) => {
       var _a;
       descInput = text.inputEl;
       text.setValue(((_a = this.existingCmd) == null ? void 0 : _a.description) || "");
     });
-    new import_obsidian20.Setting(contentEl).setName("Argument hint").setDesc('Placeholder text for arguments (e.g., "[file] [focus]")').addText((text) => {
+    new import_obsidian21.Setting(contentEl).setName("Argument hint").setDesc('Placeholder text for arguments (e.g., "[file] [focus]")').addText((text) => {
       var _a;
       hintInput = text.inputEl;
       text.setValue(((_a = this.existingCmd) == null ? void 0 : _a.argumentHint) || "");
     });
-    new import_obsidian20.Setting(contentEl).setName("Model override").setDesc("Optional model to use for this command").addText((text) => {
+    new import_obsidian21.Setting(contentEl).setName("Model override").setDesc("Optional model to use for this command").addText((text) => {
       var _a;
       modelInput = text.inputEl;
       text.setValue(((_a = this.existingCmd) == null ? void 0 : _a.model) || "").setPlaceholder("claude-sonnet-4-5");
     });
-    new import_obsidian20.Setting(contentEl).setName("Allowed tools").setDesc("Comma-separated tools to allow. Leave blank for unrestricted. Zero-tool mode is not supported by the current CLI contract.").addText((text) => {
+    new import_obsidian21.Setting(contentEl).setName("Allowed tools").setDesc("Comma-separated tools to allow. Leave blank for unrestricted. Zero-tool mode is not supported by the current CLI contract.").addText((text) => {
       var _a;
       toolsInput = text.inputEl;
       text.setValue(
         ((_a = this.existingCmd) == null ? void 0 : _a.allowedTools) === void 0 ? "" : this.existingCmd.allowedTools.length === 0 ? "none" : this.existingCmd.allowedTools.join(", ")
       );
     });
-    new import_obsidian20.Setting(contentEl).setName("Prompt template").setDesc("Use $ARGUMENTS, $1, $2, @file, !`bash`");
+    new import_obsidian21.Setting(contentEl).setName("Prompt template").setDesc("Use $ARGUMENTS, $1, $2, @file, !`bash`");
     const contentArea = contentEl.createEl("textarea", {
       cls: "ocop-slash-content-area",
       attr: {
@@ -17201,16 +17865,16 @@ var SlashCommandModal = class extends import_obsidian20.Modal {
       var _a;
       const name = nameInput.value.trim();
       if (!name) {
-        new import_obsidian20.Notice("Command name is required");
+        new import_obsidian21.Notice("Command name is required");
         return;
       }
       const content = contentArea.value;
       if (!content.trim()) {
-        new import_obsidian20.Notice("Prompt template is required");
+        new import_obsidian21.Notice("Prompt template is required");
         return;
       }
       if (!/^[a-zA-Z0-9_/-]+$/.test(name)) {
-        new import_obsidian20.Notice("Command name can only contain letters, numbers, hyphens, underscores, and slashes");
+        new import_obsidian21.Notice("Command name can only contain letters, numbers, hyphens, underscores, and slashes");
         return;
       }
       const existing = this.plugin.settings.slashCommands.find(
@@ -17220,13 +17884,13 @@ var SlashCommandModal = class extends import_obsidian20.Modal {
         }
       );
       if (existing) {
-        new import_obsidian20.Notice(`A command named "/${name}" already exists`);
+        new import_obsidian21.Notice(`A command named "/${name}" already exists`);
         return;
       }
       const parsed = parseSlashCommandContent(content);
       const promptContent = parsed.promptContent;
       if (toolsInput.value.trim().toLowerCase() === "none") {
-        new import_obsidian20.Notice("Zero-tool mode is not supported. Specify at least one tool or leave Allowed tools blank.");
+        new import_obsidian21.Notice("Zero-tool mode is not supported. Specify at least one tool or leave Allowed tools blank.");
         return;
       }
       const cmd = {
@@ -17268,19 +17932,19 @@ var SlashCommandSettings = class {
       cls: "ocop-settings-action-btn",
       attr: { "aria-label": "Import" }
     });
-    (0, import_obsidian20.setIcon)(importBtn, "download");
+    (0, import_obsidian21.setIcon)(importBtn, "download");
     importBtn.addEventListener("click", () => this.importCommands());
     const exportBtn = actionsEl.createEl("button", {
       cls: "ocop-settings-action-btn",
       attr: { "aria-label": "Export" }
     });
-    (0, import_obsidian20.setIcon)(exportBtn, "upload");
+    (0, import_obsidian21.setIcon)(exportBtn, "upload");
     exportBtn.addEventListener("click", () => this.exportCommands());
     const addBtn = actionsEl.createEl("button", {
       cls: "ocop-settings-action-btn",
       attr: { "aria-label": "Add" }
     });
-    (0, import_obsidian20.setIcon)(addBtn, "plus");
+    (0, import_obsidian21.setIcon)(addBtn, "plus");
     addBtn.addEventListener("click", () => this.openCommandModal(null));
     const commands = this.plugin.settings.slashCommands;
     if (commands.length === 0) {
@@ -17312,13 +17976,13 @@ var SlashCommandSettings = class {
       cls: "ocop-settings-action-btn",
       attr: { "aria-label": "Edit" }
     });
-    (0, import_obsidian20.setIcon)(editBtn, "pencil");
+    (0, import_obsidian21.setIcon)(editBtn, "pencil");
     editBtn.addEventListener("click", () => this.openCommandModal(cmd));
     const deleteBtn = actionsEl.createEl("button", {
       cls: "ocop-settings-action-btn ocop-settings-delete-btn",
       attr: { "aria-label": "Delete" }
     });
-    (0, import_obsidian20.setIcon)(deleteBtn, "trash-2");
+    (0, import_obsidian21.setIcon)(deleteBtn, "trash-2");
     deleteBtn.addEventListener("click", async () => {
       await this.deleteCommand(cmd);
     });
@@ -17341,13 +18005,13 @@ var SlashCommandSettings = class {
     }
     await this.reloadCommands();
     this.render();
-    new import_obsidian20.Notice(`Slash command "/${cmd.name}" ${existing ? "updated" : "created"}`);
+    new import_obsidian21.Notice(`Slash command "/${cmd.name}" ${existing ? "updated" : "created"}`);
   }
   async deleteCommand(cmd) {
     await this.plugin.storage.commands.delete(cmd.id);
     await this.reloadCommands();
     this.render();
-    new import_obsidian20.Notice(`Slash command "/${cmd.name}" deleted`);
+    new import_obsidian21.Notice(`Slash command "/${cmd.name}" deleted`);
   }
   /** Reload commands from storage and update in-memory settings. */
   async reloadCommands() {
@@ -17357,7 +18021,7 @@ var SlashCommandSettings = class {
   exportCommands() {
     const commands = this.plugin.settings.slashCommands;
     if (commands.length === 0) {
-      new import_obsidian20.Notice("No slash commands to export");
+      new import_obsidian21.Notice("No slash commands to export");
       return;
     }
     const json = JSON.stringify(commands, null, 2);
@@ -17368,7 +18032,7 @@ var SlashCommandSettings = class {
     a.download = "ocop-slash-commands.json";
     a.click();
     URL.revokeObjectURL(url);
-    new import_obsidian20.Notice(`Exported ${commands.length} slash command(s)`);
+    new import_obsidian21.Notice(`Exported ${commands.length} slash command(s)`);
   }
   importCommands() {
     const input = document.createElement("input");
@@ -17428,9 +18092,9 @@ var SlashCommandSettings = class {
         }
         await this.reloadCommands();
         this.render();
-        new import_obsidian20.Notice(`Imported ${imported} slash command(s)`);
+        new import_obsidian21.Notice(`Imported ${imported} slash command(s)`);
       } catch (e2) {
-        new import_obsidian20.Notice("Failed to import slash commands. Check file format.");
+        new import_obsidian21.Notice("Failed to import slash commands. Check file format.");
       }
     });
     input.click();
@@ -17509,7 +18173,7 @@ var MentionHighlighter = class {
 init_path();
 
 // src/features/chat/controllers/ConversationController.ts
-var import_obsidian21 = require("obsidian");
+var import_obsidian22 = require("obsidian");
 var ConversationController = class {
   constructor(deps, callbacks = {}) {
     this.deps = deps;
@@ -17708,7 +18372,7 @@ var ConversationController = class {
         cls: `ocop-history-item${isCurrent ? " active" : ""}`
       });
       const iconEl = item.createDiv({ cls: "ocop-history-item-icon" });
-      (0, import_obsidian21.setIcon)(iconEl, isCurrent ? "message-square-dot" : "message-square");
+      (0, import_obsidian22.setIcon)(iconEl, isCurrent ? "message-square-dot" : "message-square");
       const content = item.createDiv({ cls: "ocop-history-item-content" });
       const titleEl = content.createDiv({ cls: "ocop-history-item-title", text: conv.title });
       titleEl.setAttribute("title", conv.title);
@@ -17725,11 +18389,11 @@ var ConversationController = class {
       const actions = item.createDiv({ cls: "ocop-history-item-actions" });
       if (conv.titleGenerationStatus === "pending") {
         const loadingEl = actions.createEl("span", { cls: "ocop-action-btn ocop-action-loading" });
-        (0, import_obsidian21.setIcon)(loadingEl, "loader-2");
+        (0, import_obsidian22.setIcon)(loadingEl, "loader-2");
         loadingEl.setAttribute("aria-label", "Generating title...");
       } else if (conv.titleGenerationStatus === "failed") {
         const regenerateBtn = actions.createEl("button", { cls: "ocop-action-btn" });
-        (0, import_obsidian21.setIcon)(regenerateBtn, "refresh-cw");
+        (0, import_obsidian22.setIcon)(regenerateBtn, "refresh-cw");
         regenerateBtn.setAttribute("aria-label", "Regenerate title");
         regenerateBtn.addEventListener("click", async (e) => {
           e.stopPropagation();
@@ -17741,14 +18405,14 @@ var ConversationController = class {
         });
       }
       const renameBtn = actions.createEl("button", { cls: "ocop-action-btn" });
-      (0, import_obsidian21.setIcon)(renameBtn, "pencil");
+      (0, import_obsidian22.setIcon)(renameBtn, "pencil");
       renameBtn.setAttribute("aria-label", "Rename");
       renameBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         this.showRenameInput(item, conv.id, conv.title);
       });
       const deleteBtn = actions.createEl("button", { cls: "ocop-action-btn ocop-delete-btn" });
-      (0, import_obsidian21.setIcon)(deleteBtn, "trash-2");
+      (0, import_obsidian22.setIcon)(deleteBtn, "trash-2");
       deleteBtn.setAttribute("aria-label", "Delete");
       deleteBtn.addEventListener("click", async (e) => {
         e.stopPropagation();
@@ -17866,7 +18530,7 @@ var ConversationController = class {
 };
 
 // src/features/chat/controllers/InputController.ts
-var import_obsidian24 = require("obsidian");
+var import_obsidian25 = require("obsidian");
 init_providerRegistry();
 
 // src/core/security/BlocklistChecker.ts
@@ -18135,11 +18799,11 @@ function readProposalIntoReview(review, answer, finalBlock = true) {
 }
 
 // src/features/edit-review/liveNote.ts
-var import_obsidian22 = require("obsidian");
+var import_obsidian23 = require("obsidian");
 function markdownViews(app, path21) {
   return app.workspace.getLeavesOfType("markdown").map((leaf) => leaf.view).filter((view) => {
     var _a;
-    return view instanceof import_obsidian22.MarkdownView && ((_a = view.file) == null ? void 0 : _a.path) === path21;
+    return view instanceof import_obsidian23.MarkdownView && ((_a = view.file) == null ? void 0 : _a.path) === path21;
   });
 }
 function findOpenEditors(app, path21) {
@@ -18158,7 +18822,7 @@ async function readLiveNote(app, path21) {
   const editors = findOpenEditors(app, path21);
   if (editors.length > 0) return editors[0].getValue();
   const file = app.vault.getAbstractFileByPath(path21);
-  if (!(file instanceof import_obsidian22.TFile)) return null;
+  if (!(file instanceof import_obsidian23.TFile)) return null;
   try {
     return await app.vault.read(file);
   } catch (e) {
@@ -18197,7 +18861,7 @@ async function applyToLiveNote(app, path21, base, hunks, acceptedIds) {
     return await editorsShow(app, path21, expected) ? { kind: "applied", undoable: true } : { kind: "check_note" };
   }
   const file = app.vault.getAbstractFileByPath(path21);
-  if (!(file instanceof import_obsidian22.TFile)) return { kind: "missing" };
+  if (!(file instanceof import_obsidian23.TFile)) return { kind: "missing" };
   let stale = false;
   await app.vault.process(file, (current) => {
     if (findOpenEditors(app, path21).length > 0 || readingBufferAhead(app, path21, current) || !sameNote(current, base)) {
@@ -18357,10 +19021,10 @@ function renderEditReviewCard(parentEl, review, deps) {
 }
 
 // src/features/chat/rendering/MessageRenderer.ts
-var import_obsidian23 = require("obsidian");
+var import_obsidian24 = require("obsidian");
 
 // src/core/images/imageLoader.ts
-var fs13 = __toESM(require("fs"));
+var fs14 = __toESM(require("fs"));
 var path16 = __toESM(require("path"));
 init_path();
 function resolveImageFilePath(filePath, vaultPath) {
@@ -18375,7 +19039,7 @@ function resolveImageFilePath(filePath, vaultPath) {
 }
 function readFileBase64(absPath) {
   try {
-    const buffer = fs13.readFileSync(absPath);
+    const buffer = fs14.readFileSync(absPath);
     return buffer.toString("base64");
   } catch (error) {
     console.warn("Failed to read image file:", absPath, error);
@@ -18390,7 +19054,7 @@ function readImageAttachmentBase64(app, image, vaultPath) {
   if (image.filePath) {
     const vault = vaultPath != null ? vaultPath : getVaultPath(app);
     const absPath = resolveImageFilePath(image.filePath, vault);
-    if (absPath && fs13.existsSync(absPath)) {
+    if (absPath && fs14.existsSync(absPath)) {
       return readFileBase64(absPath);
     }
   }
@@ -18568,7 +19232,8 @@ function renderLearningRecordActions(contentEl, msg) {
   });
 }
 var MessageRenderer = class {
-  constructor(app, component, messagesEl) {
+  constructor(app, component, messagesEl, questionActions) {
+    this.questionActions = questionActions;
     this.editReviewHandlers = {
       onChange: () => {
       },
@@ -18644,12 +19309,15 @@ var MessageRenderer = class {
    * @returns The newly created welcome element
    */
   renderMessages(messages, getGreeting) {
+    var _a, _b;
     const existingTodoPanel = this.messagesEl.querySelector(".ocop-todo-panel");
     this.messagesEl.empty();
     const newWelcomeEl = this.createWelcomeElement(getGreeting());
+    (_a = this.questionActions) == null ? void 0 : _a.reset(messages);
     for (const msg of messages) {
       this.renderStoredMessage(msg);
     }
+    void ((_b = this.questionActions) == null ? void 0 : _b.refresh());
     this.ensureTodoPanelAtBottom(existingTodoPanel);
     this.scrollToBottom();
     return newWelcomeEl;
@@ -18709,7 +19377,7 @@ var MessageRenderer = class {
    * Renders assistant message content (content blocks or fallback).
    */
   renderAssistantContent(msg, contentEl) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     let recoveredQuizQuestion;
     const displayText = (raw) => {
       const normalized = normalizeQuizMarkdown(raw);
@@ -18758,7 +19426,8 @@ var MessageRenderer = class {
         }
       }
     }
-    const quizQuestion = (_c = msg.quizQuestion) != null ? _c : recoveredQuizQuestion;
+    (_c = this.questionActions) == null ? void 0 : _c.attach(contentEl, msg);
+    const quizQuestion = (_d = msg.quizQuestion) != null ? _d : recoveredQuizQuestion;
     if (quizQuestion) {
       this.renderQuizAnswerActions(contentEl, quizQuestion);
     }
@@ -18955,7 +19624,7 @@ var MessageRenderer = class {
    */
   async renderContent(el, markdown) {
     el.empty();
-    await import_obsidian23.MarkdownRenderer.renderMarkdown(markdown, el, "", this.component);
+    await import_obsidian24.MarkdownRenderer.renderMarkdown(markdown, el, "", this.component);
     el.querySelectorAll("pre").forEach((pre) => {
       var _a, _b;
       if ((_a = pre.parentElement) == null ? void 0 : _a.classList.contains("ocop-code-wrapper")) return;
@@ -18995,13 +19664,13 @@ var MessageRenderer = class {
       cls: "ocop-msg-copy-btn",
       attr: { "aria-label": "Copy message", type: "button" }
     });
-    (0, import_obsidian23.setIcon)(btn, "copy");
+    (0, import_obsidian24.setIcon)(btn, "copy");
     btn.addEventListener("click", () => {
       void navigator.clipboard.writeText(msg.content).then(() => {
-        (0, import_obsidian23.setIcon)(btn, "check");
+        (0, import_obsidian24.setIcon)(btn, "check");
         btn.classList.add("is-copied");
         setTimeout(() => {
-          (0, import_obsidian23.setIcon)(btn, "copy");
+          (0, import_obsidian24.setIcon)(btn, "copy");
           btn.classList.remove("is-copied");
         }, 1500);
       });
@@ -19087,16 +19756,16 @@ var InputController = class {
     var _a, _b;
     const { state } = this.deps;
     if (state.isStreaming || state.quizSession || state.socraticSession) {
-      new import_obsidian24.Notice("\uC9C4\uD589 \uC911\uC778 \uD559\uC2B5\uC774 \uB05D\uB09C \uB4A4 \uD034\uC988 \uBCF5\uC2B5\uC744 \uC2DC\uC791\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.");
+      new import_obsidian25.Notice("\uC9C4\uD589 \uC911\uC778 \uD559\uC2B5\uC774 \uB05D\uB09C \uB4A4 \uD034\uC988 \uBCF5\uC2B5\uC744 \uC2DC\uC791\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.");
       return false;
     }
     const finalTurn = state.messages.find((message) => message.id === messageId && message.quizReviewAvailable);
     if (!finalTurn) {
-      new import_obsidian24.Notice("\uC774 Quiz\uC758 \uBCF5\uC2B5\uC740 \uC774\uBBF8 \uC2DC\uC791\uD588\uAC70\uB098 \uB354 \uC774\uC0C1 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
+      new import_obsidian25.Notice("\uC774 Quiz\uC758 \uBCF5\uC2B5\uC740 \uC774\uBBF8 \uC2DC\uC791\uD588\uAC70\uB098 \uB354 \uC774\uC0C1 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
       return true;
     }
     if (state.currentConversationId && this.deps.plugin.getLearningRecordSaveService().isSaving(state.currentConversationId, messageId)) {
-      new import_obsidian24.Notice("\uD559\uC2B5 \uAE30\uB85D \uC800\uC7A5\uC774 \uB05D\uB09C \uB4A4 \uBCF5\uC2B5\uC744 \uC2DC\uC791\uD574 \uC8FC\uC138\uC694.");
+      new import_obsidian25.Notice("\uD559\uC2B5 \uAE30\uB85D \uC800\uC7A5\uC774 \uB05D\uB09C \uB4A4 \uBCF5\uC2B5\uC744 \uC2DC\uC791\uD574 \uC8FC\uC138\uC694.");
       return false;
     }
     const conversationId = state.currentConversationId;
@@ -19211,20 +19880,20 @@ var InputController = class {
     try {
       for (const [path21, fingerprint] of Object.entries((_a = result.sourceFingerprints) != null ? _a : {})) {
         const file = plugin.app.vault.getAbstractFileByPath(path21);
-        if (!(file instanceof import_obsidian24.TFile) || sha256(await plugin.app.vault.read(file)) !== fingerprint) {
-          new import_obsidian24.Notice(`\uC120\uD0DD\uD55C \uC790\uB8CC\uAC00 \uC2DC\uC791 \uC9C1\uC804\uC5D0 \uBC14\uB00C\uC5C8\uC2B5\uB2C8\uB2E4: ${path21}. \uB2E4\uC2DC \uC2DC\uC791\uD574 \uD655\uC778\uD574 \uC8FC\uC138\uC694.`);
+        if (!(file instanceof import_obsidian25.TFile) || sha256(await plugin.app.vault.read(file)) !== fingerprint) {
+          new import_obsidian25.Notice(`\uC120\uD0DD\uD55C \uC790\uB8CC\uAC00 \uC2DC\uC791 \uC9C1\uC804\uC5D0 \uBC14\uB00C\uC5C8\uC2B5\uB2C8\uB2E4: ${path21}. \uB2E4\uC2DC \uC2DC\uC791\uD574 \uD655\uC778\uD574 \uC8FC\uC138\uC694.`);
           return false;
         }
       }
       if (result.mode === "socratic" && ((_b = result.recordPaths) == null ? void 0 : _b.length)) {
         const bodies = await readRecordBodies(new ObsidianRecordFs(plugin.app), result.recordPaths);
         if (bodies.some((body) => body.fingerprint !== result.recordFingerprints[body.path])) {
-          new import_obsidian24.Notice("\uC120\uD0DD\uD55C \uD559\uC2B5 \uAE30\uB85D\uC774 \uBBF8\uB9AC\uBCF4\uAE30 \uC774\uD6C4 \uBC14\uB00C\uC5C8\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC2DC\uC791\uD574 \uD655\uC778\uD574 \uC8FC\uC138\uC694.");
+          new import_obsidian25.Notice("\uC120\uD0DD\uD55C \uD559\uC2B5 \uAE30\uB85D\uC774 \uBBF8\uB9AC\uBCF4\uAE30 \uC774\uD6C4 \uBC14\uB00C\uC5C8\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC2DC\uC791\uD574 \uD655\uC778\uD574 \uC8FC\uC138\uC694.");
           return false;
         }
       }
     } catch (e) {
-      new import_obsidian24.Notice("\uC120\uD0DD\uD55C \uC790\uB8CC\uB098 \uAE30\uB85D\uC744 \uB2E4\uC2DC \uC77D\uC9C0 \uBABB\uD574 \uC2DC\uC791\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.");
+      new import_obsidian25.Notice("\uC120\uD0DD\uD55C \uC790\uB8CC\uB098 \uAE30\uB85D\uC744 \uB2E4\uC2DC \uC77D\uC9C0 \uBABB\uD574 \uC2DC\uC791\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.");
       return false;
     }
     return true;
@@ -19246,7 +19915,7 @@ var InputController = class {
   }
   stillInConversation(conversationId) {
     if (this.deps.state.currentConversationId === conversationId) return true;
-    new import_obsidian24.Notice("\uD559\uC2B5\uC744 \uC2DC\uC791\uD55C \uB300\uD654\uC5D0\uC11C \uB2E4\uB978 \uB300\uD654\uB85C \uC62E\uACA8 \uC2DC\uC791\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC2DC\uC791\uD574 \uC8FC\uC138\uC694.");
+    new import_obsidian25.Notice("\uD559\uC2B5\uC744 \uC2DC\uC791\uD55C \uB300\uD654\uC5D0\uC11C \uB2E4\uB978 \uB300\uD654\uB85C \uC62E\uACA8 \uC2DC\uC791\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC2DC\uC791\uD574 \uC8FC\uC138\uC694.");
     return false;
   }
   async sendLearningSetupResult(result, options, initiatingConversationId = this.deps.state.currentConversationId) {
@@ -19276,7 +19945,7 @@ var InputController = class {
     }
     if (result.entry) {
       if (!await this.startFreshConversation()) {
-        new import_obsidian24.Notice("\uC0C8 \uB300\uD654\uB97C \uC2DC\uC791\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC9C4\uD589 \uC911\uC778 \uC751\uB2F5\uC774 \uB05D\uB09C \uB4A4 \uB2E4\uC2DC \uC2DC\uB3C4\uD574 \uC8FC\uC138\uC694.");
+        new import_obsidian25.Notice("\uC0C8 \uB300\uD654\uB97C \uC2DC\uC791\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC9C4\uD589 \uC911\uC778 \uC751\uB2F5\uC774 \uB05D\uB09C \uB4A4 \uB2E4\uC2DC \uC2DC\uB3C4\uD574 \uC8FC\uC138\uC694.");
         return;
       }
       sharedOptions.promptPrefix = void 0;
@@ -19295,7 +19964,7 @@ var InputController = class {
     });
   }
   async sendMessage(options) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F, _G;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F;
     const { plugin, state, renderer, streamController, selectionController, conversationController } = this.deps;
     const conversationIdAtSend = state.currentConversationId;
     const inputEl = this.deps.getInputEl();
@@ -19329,29 +19998,24 @@ var InputController = class {
     );
     const isLearningCommand = !(options == null ? void 0 : options.skipLearningCommand) && (mentionedLearningCommand !== null || content === "/quiz" || content.startsWith("/quiz ") || content === "/socratic" || content.startsWith("/socratic "));
     if (state.isStreaming && (isLearningCommand || quizSessionInit || socraticSessionInit)) {
-      new import_obsidian24.Notice("\uD604\uC7AC \uC751\uB2F5\uC774 \uB05D\uB09C \uB4A4 \uD559\uC2B5\uC744 \uC2DC\uC791\uD574 \uC8FC\uC138\uC694.");
+      new import_obsidian25.Notice("\uD604\uC7AC \uC751\uB2F5\uC774 \uB05D\uB09C \uB4A4 \uD559\uC2B5\uC744 \uC2DC\uC791\uD574 \uC8FC\uC138\uC694.");
       return;
     }
-    if (!(options == null ? void 0 : options.skipLearningCommand) && ((mentionedLearningCommand == null ? void 0 : mentionedLearningCommand.mode) === "quiz" || content === "/quiz" || content.startsWith("/quiz "))) {
-      const quizFocusText = mentionedLearningCommand ? "" : content === "/quiz" ? "" : content.slice("/quiz".length).trim();
-      const quizModal = new LearningSetupModal(plugin.app, (_k = (_j = mentionedLearningCommand == null ? void 0 : mentionedLearningCommand.notePath) != null ? _j : fileContextManager == null ? void 0 : fileContextManager.getCurrentNotePath()) != null ? _k : null, "quiz", quizFocusText, this.recordSource());
-      const learningResult = await quizModal.openAndWait();
-      if (!learningResult || !this.stillInConversation(conversationIdAtSend)) {
-        return;
-      }
-      if (shouldUseInput) {
-        inputEl.value = "";
-      }
-      await this.sendLearningSetupResult(learningResult, {
-        promptPrefix: options == null ? void 0 : options.promptPrefix,
-        editorContextOverride: options == null ? void 0 : options.editorContextOverride
-      }, conversationIdAtSend);
-      return;
-    }
-    if (!(options == null ? void 0 : options.skipLearningCommand) && ((mentionedLearningCommand == null ? void 0 : mentionedLearningCommand.mode) === "socratic" || content === "/socratic" || content.startsWith("/socratic "))) {
-      const socraticFocusText = mentionedLearningCommand ? "" : content === "/socratic" ? "" : content.slice("/socratic".length).trim();
-      const socraticModal = new LearningSetupModal(plugin.app, (_m = (_l = mentionedLearningCommand == null ? void 0 : mentionedLearningCommand.notePath) != null ? _l : fileContextManager == null ? void 0 : fileContextManager.getCurrentNotePath()) != null ? _m : null, "socratic", socraticFocusText, this.recordSource());
-      const learningResult = await socraticModal.openAndWait();
+    const bankFolder = (_j = plugin.settings.questionBankFolder) != null ? _j : DEFAULT_QUESTION_BANK_FOLDER;
+    if (isLearningCommand) {
+      const mode = (_k = mentionedLearningCommand == null ? void 0 : mentionedLearningCommand.mode) != null ? _k : content.startsWith("/quiz") ? "quiz" : "socratic";
+      const focus = mentionedLearningCommand ? "" : content.slice(mode.length + 1).trim();
+      const current = fileContextManager == null ? void 0 : fileContextManager.getCurrentNotePath();
+      const automatic = current && !isQuestionBankPath(current, bankFolder) ? current : null;
+      const modal = new LearningSetupModal(
+        plugin.app,
+        (_l = mentionedLearningCommand == null ? void 0 : mentionedLearningCommand.notePath) != null ? _l : automatic,
+        mode,
+        focus,
+        this.recordSource(),
+        bankFolder
+      );
+      const learningResult = await modal.openAndWait();
       if (!learningResult || !this.stillInConversation(conversationIdAtSend)) {
         return;
       }
@@ -19375,7 +20039,7 @@ var InputController = class {
         }
         state.queuedMessage.editorContext = editorContext2;
         if (promptPrefix) {
-          state.queuedMessage.promptPrefix = (_n = state.queuedMessage.promptPrefix) != null ? _n : promptPrefix;
+          state.queuedMessage.promptPrefix = (_m = state.queuedMessage.promptPrefix) != null ? _m : promptPrefix;
         }
         state.queuedMessage.skipLearningCommand = true;
       } else {
@@ -19430,8 +20094,8 @@ var InputController = class {
         ...socraticSessionInit.quizReview ? { quizReview: true } : {},
         ...socraticSessionInit.recordEntry ? { recordEntry: socraticSessionInit.recordEntry } : {}
       };
-      (_p = (_o = this.deps).showSocraticBanner) == null ? void 0 : _p.call(
-        _o,
+      (_o = (_n = this.deps).showSocraticBanner) == null ? void 0 : _o.call(
+        _n,
         socraticSessionInit.scopeLabel,
         socraticSessionInit.focusText,
         () => this.sendSocraticShortcut("\uD78C\uD2B8 \uC8FC\uC138\uC694"),
@@ -19458,7 +20122,7 @@ var InputController = class {
       images: imagesForMessage
     };
     if (options == null ? void 0 : options.quizHintRequest) userMsg.quizHint = true;
-    if (!socraticSessionInit && ((_q = state.socraticSession) == null ? void 0 : _q.isSummaryPhase)) userMsg.socraticSynthesis = true;
+    if (!socraticSessionInit && ((_p = state.socraticSession) == null ? void 0 : _p.isSummaryPhase)) userMsg.socraticSynthesis = true;
     if (quizSessionInit && state.quizSession) state.quizSession = { ...state.quizSession, learningSessionId: userMsg.id };
     if (socraticSessionInit && state.socraticSession) state.socraticSession = { ...state.socraticSession, learningSessionId: userMsg.id };
     state.addMessage(userMsg);
@@ -19480,8 +20144,8 @@ var InputController = class {
     state.currentTextContent = "";
     streamController.showThinkingIndicator(contentEl);
     const currentNotePath = (fileContextManager == null ? void 0 : fileContextManager.getCurrentNotePath()) || null;
-    const isolatedLearning = Boolean(((_r = state.socraticSession) == null ? void 0 : _r.quizReview) || ((_s = state.socraticSession) == null ? void 0 : _s.recordEntry));
-    const shouldSendCurrentNote = !isolatedLearning && ((_t = fileContextManager == null ? void 0 : fileContextManager.shouldSendCurrentNote(currentNotePath)) != null ? _t : false);
+    const isolatedLearning = Boolean(((_q = state.socraticSession) == null ? void 0 : _q.quizReview) || ((_r = state.socraticSession) == null ? void 0 : _r.recordEntry));
+    const shouldSendCurrentNote = !isolatedLearning && !(learningRequest && currentNotePath && isQuestionBankPath(currentNotePath, bankFolder)) && ((_s = fileContextManager == null ? void 0 : fileContextManager.shouldSendCurrentNote(currentNotePath)) != null ? _s : false);
     const rawCurrentNoteScope = this.shouldUseCurrentNoteOnlyScope(content);
     const editReviewIntended = Boolean(shouldSendCurrentNote && currentNotePath && this.shouldReviewEdits(currentNotePath, learningRequest));
     let slashTemplateCurrentNoteScope = false;
@@ -19528,7 +20192,7 @@ var InputController = class {
               });
               content = result.expandedPrompt;
               if (result.errors.length > 0) {
-                new import_obsidian24.Notice(formatSlashCommandWarnings(result.errors));
+                new import_obsidian25.Notice(formatSlashCommandWarnings(result.errors));
               }
               if (result.allowedTools !== void 0 || result.model) {
                 slashAllowedToolsRequested = result.allowedTools !== void 0;
@@ -19561,7 +20225,7 @@ var InputController = class {
 ${content}
 </query>`;
     let currentNoteForMessage;
-    if (editorContext) {
+    if (editorContext && !(learningRequest && isQuestionBankPath(editorContext.notePath, bankFolder))) {
       promptToSend = prependEditorContext(promptToSend, editorContext);
     }
     const editReviewBase = editReviewIntended && currentNotePath ? await this.readEditReviewBase(currentNotePath) : null;
@@ -19600,7 +20264,7 @@ ${content}
       }
       currentNoteForMessage = currentNotePath;
     }
-    userMsg.displayContent = (_u = options == null ? void 0 : options.displayContentOverride) != null ? _u : displayContent !== content ? displayContent : void 0;
+    userMsg.displayContent = (_t = options == null ? void 0 : options.displayContentOverride) != null ? _t : displayContent !== content ? displayContent : void 0;
     userMsg.currentNote = currentNoteForMessage;
     if (options == null ? void 0 : options.promptPrefix) {
       promptToSend = `${options.promptPrefix}
@@ -19656,15 +20320,15 @@ ${promptToSend}`;
 ${prependCurrentNoteContent(promptToSend, notePath, editReviewBase, { verbatim: true })}`;
     }
     const externalContextSelector = this.deps.getExternalContextSelector();
-    const externalContextPaths = ((_v = state.socraticSession) == null ? void 0 : _v.quizReview) ? void 0 : externalContextSelector == null ? void 0 : externalContextSelector.getExternalContexts();
+    const externalContextPaths = ((_u = state.socraticSession) == null ? void 0 : _u.quizReview) ? void 0 : externalContextSelector == null ? void 0 : externalContextSelector.getExternalContexts();
     if (externalContextPaths && externalContextPaths.length > 0) {
       queryOptions = {
         ...queryOptions,
         externalContextPaths
       };
     }
-    const webSearchEnabled = (_x = (_w = this.deps.getWebSearchToggle()) == null ? void 0 : _w.isEnabled()) != null ? _x : false;
-    const sessionWebSearchEnabled = quizRequest ? quizWebSearchEnabled : (_z = socraticSessionInit == null ? void 0 : socraticSessionInit.enableWebSearch) != null ? _z : (_y = state.socraticSession) == null ? void 0 : _y.enableWebSearch;
+    const webSearchEnabled = (_w = (_v = this.deps.getWebSearchToggle()) == null ? void 0 : _v.isEnabled()) != null ? _w : false;
+    const sessionWebSearchEnabled = quizRequest ? quizWebSearchEnabled : (_y = socraticSessionInit == null ? void 0 : socraticSessionInit.enableWebSearch) != null ? _y : (_x = state.socraticSession) == null ? void 0 : _x.enableWebSearch;
     const requestWebSearchEnabled = sessionWebSearchEnabled != null ? sessionWebSearchEnabled : webSearchEnabled;
     queryOptions = {
       ...queryOptions,
@@ -19722,7 +20386,8 @@ ${prependCurrentNoteContent(promptToSend, notePath, editReviewBase, { verbatim: 
         }
         state.activeSubagents.clear();
         let snapshotCandidate = null;
-        const finishedQuiz = streamOutcome === "completed" && Boolean(state.quizSession && !quizSessionInit && !(options == null ? void 0 : options.quizHintRequest) && state.quizSession.currentQuestion >= state.quizSession.totalQuestions);
+        const gradedSession = streamOutcome === "completed" && !quizSessionInit && !(options == null ? void 0 : options.quizHintRequest) ? state.quizSession : null;
+        const finishedQuiz = gradedSession && gradedSession.currentQuestion >= gradedSession.totalQuestions;
         if (finishedQuiz && state.quizSession) {
           assistantMsg.quizReviewAvailable = true;
           assistantMsg.quizReviewSourceInstruction = state.quizSession.sourceInstruction;
@@ -19736,7 +20401,7 @@ ${prependCurrentNoteContent(promptToSend, notePath, editReviewBase, { verbatim: 
         }
         if (streamOutcome !== "completed" && socraticSessionInit) {
           state.socraticSession = null;
-          (_B = (_A = this.deps).hideSocraticBanner) == null ? void 0 : _B.call(_A);
+          (_A = (_z = this.deps).hideSocraticBanner) == null ? void 0 : _A.call(_z);
         }
         if (state.quizSession && !quizSessionInit && streamOutcome === "completed" && !(options == null ? void 0 : options.quizHintRequest)) {
           if (state.quizSession.currentQuestion < state.quizSession.totalQuestions) {
@@ -19751,11 +20416,11 @@ ${prependCurrentNoteContent(promptToSend, notePath, editReviewBase, { verbatim: 
         if (state.socraticSession && !socraticSessionInit && streamOutcome === "completed") {
           const s = state.socraticSession;
           const updatedSession = { ...s, supportLevel: pendingSocraticSupportLevel != null ? pendingSocraticSupportLevel : s.supportLevel };
-          if ((_C = assistantMsg.socraticTurn) == null ? void 0 : _C.isSummary) {
+          if ((_B = assistantMsg.socraticTurn) == null ? void 0 : _B.isSummary) {
             assistantMsg.quizQuestion = null;
             snapshotCandidate = this.snapshotForSocratic(s, assistantMsg.id);
             state.socraticSession = null;
-            (_E = (_D = this.deps).hideSocraticBanner) == null ? void 0 : _E.call(_D);
+            (_D = (_C = this.deps).hideSocraticBanner) == null ? void 0 : _D.call(_C);
           } else if (updatedSession.isSummaryPhase) {
             state.socraticSession = updatedSession;
           } else if (updatedSession.currentDepth >= updatedSession.maxDepth) {
@@ -19768,13 +20433,17 @@ ${prependCurrentNoteContent(promptToSend, notePath, editReviewBase, { verbatim: 
           for (const message of state.messages) {
             if (message.id !== assistantMsg.id) message.quizReviewAvailable = false;
           }
-          const reviewButtons = (_G = (_F = this.deps.getMessagesEl()).querySelectorAll) == null ? void 0 : _G.call(_F, ".ocop-quiz-review-btn");
+          const reviewButtons = (_F = (_E = this.deps.getMessagesEl()).querySelectorAll) == null ? void 0 : _F.call(_E, ".ocop-quiz-review-btn");
           reviewButtons == null ? void 0 : reviewButtons.forEach((button) => {
             button.disabled = true;
           });
         }
         await conversationController.save(true);
         if (snapshotCandidate) await this.attachCompletedSnapshot(assistantMsg, snapshotCandidate, contentEl);
+        if (gradedSession && contentEl && renderer.questionActions) {
+          renderer.questionActions.attach(contentEl, assistantMsg, gradedSession);
+          void renderer.questionActions.refresh();
+        }
         cleanupSettled = true;
       } finally {
         this.finalizingTurn = false;
@@ -19843,7 +20512,7 @@ ${prependCurrentNoteContent(promptToSend, notePath, editReviewBase, { verbatim: 
   async attachCompletedSnapshot(assistantMsg, snapshot, contentEl) {
     const acknowledged = await this.deps.plugin.attachLearningSnapshot(snapshot.conversationId, assistantMsg.id, snapshot);
     if (!acknowledged) {
-      new import_obsidian24.Notice("\uD559\uC2B5 \uAE30\uB85D \uCD08\uC548\uC744 \uC548\uC804\uD558\uAC8C \uC800\uC7A5\uD558\uC9C0 \uBABB\uD574 \uC774\uBC88\uC5D0\uB294 \uAE30\uB85D \uC800\uC7A5\uC744 \uC4F8 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
+      new import_obsidian25.Notice("\uD559\uC2B5 \uAE30\uB85D \uCD08\uC548\uC744 \uC548\uC804\uD558\uAC8C \uC800\uC7A5\uD558\uC9C0 \uBABB\uD574 \uC774\uBC88\uC5D0\uB294 \uAE30\uB85D \uC800\uC7A5\uC744 \uC4F8 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
       return;
     }
     assistantMsg.learningSnapshot = snapshot;
@@ -19867,7 +20536,7 @@ ${prependCurrentNoteContent(promptToSend, notePath, editReviewBase, { verbatim: 
   }
   async readCurrentNoteContent(notePath) {
     const file = this.deps.plugin.app.vault.getAbstractFileByPath(notePath);
-    if (!(file instanceof import_obsidian24.TFile)) {
+    if (!(file instanceof import_obsidian25.TFile)) {
       return null;
     }
     try {
@@ -19918,7 +20587,7 @@ ${prependCurrentNoteContent(promptToSend, notePath, editReviewBase, { verbatim: 
     const { state } = this.deps;
     const queued = state.queuedMessage;
     if (!queued) {
-      new import_obsidian24.Notice(failureMessage);
+      new import_obsidian25.Notice(failureMessage);
       return;
     }
     this.clearQueuedMessage();
@@ -19941,10 +20610,10 @@ ${inputEl.value}` : queued.content;
           imageContextManager.setImages([...queued.images, ...drafted]);
         }
       }
-      new import_obsidian24.Notice(`${failureMessage} \uB300\uAE30 \uC911\uC774\uB358 \uBA54\uC2DC\uC9C0\uB97C \uC785\uB825\uCC3D\uC73C\uB85C \uB418\uB3CC\uB838\uC2B5\uB2C8\uB2E4.`);
+      new import_obsidian25.Notice(`${failureMessage} \uB300\uAE30 \uC911\uC774\uB358 \uBA54\uC2DC\uC9C0\uB97C \uC785\uB825\uCC3D\uC73C\uB85C \uB418\uB3CC\uB838\uC2B5\uB2C8\uB2E4.`);
     } catch (error) {
       console.error("[ObsidianCopilot] Failed to restore the queued message:", error);
-      new import_obsidian24.Notice(`${failureMessage} \uB300\uAE30 \uC911\uC774\uB358 \uBA54\uC2DC\uC9C0\uB97C \uC785\uB825\uCC3D\uC73C\uB85C \uBAA8\uB450 \uB418\uB3CC\uB9AC\uC9C0 \uBABB\uD588\uC73C\uB2C8 \uD655\uC778\uD574 \uC8FC\uC138\uC694.`);
+      new import_obsidian25.Notice(`${failureMessage} \uB300\uAE30 \uC911\uC774\uB358 \uBA54\uC2DC\uC9C0\uB97C \uC785\uB825\uCC3D\uC73C\uB85C \uBAA8\uB450 \uB418\uB3CC\uB9AC\uC9C0 \uBABB\uD588\uC73C\uB2C8 \uD655\uC778\uD574 \uC8FC\uC138\uC694.`);
     }
   }
   /**
@@ -20028,7 +20697,7 @@ ${inputEl.value}` : queued.content;
       }
     ).catch((error) => {
       console.error("[InputController] Title generation failed:", error instanceof Error ? error.message : error);
-      new import_obsidian24.Notice("\uC81C\uBAA9 \uC0DD\uC131 \uC2E4\uD328");
+      new import_obsidian25.Notice("\uC81C\uBAA9 \uC0DD\uC131 \uC2E4\uD328");
     });
   }
   // ============================================
@@ -20100,7 +20769,7 @@ ${inputEl.value}` : queued.content;
             const currentPrompt = plugin.settings.systemPrompt;
             plugin.settings.systemPrompt = appendMarkdownSnippet(currentPrompt, finalInstruction);
             await plugin.saveSettings();
-            new import_obsidian24.Notice("Instruction added to custom system prompt");
+            new import_obsidian25.Notice("Instruction added to custom system prompt");
             instructionModeManager == null ? void 0 : instructionModeManager.clear();
           },
           onReject: () => {
@@ -20117,7 +20786,7 @@ ${inputEl.value}` : queued.content;
               if (result2.error === "Cancelled") {
                 return;
               }
-              new import_obsidian24.Notice(result2.error || "Failed to process response");
+              new import_obsidian25.Notice(result2.error || "Failed to process response");
               modal == null ? void 0 : modal.showError(result2.error || "Failed to process response");
               return;
             }
@@ -20143,7 +20812,7 @@ ${inputEl.value}` : queued.content;
           instructionModeManager == null ? void 0 : instructionModeManager.clear();
           return;
         }
-        new import_obsidian24.Notice(result.error || "Failed to refine instruction");
+        new import_obsidian25.Notice(result.error || "Failed to refine instruction");
         modal.showError(result.error || "Failed to refine instruction");
         instructionModeManager == null ? void 0 : instructionModeManager.clear();
         return;
@@ -20153,13 +20822,13 @@ ${inputEl.value}` : queued.content;
       } else if (result.refinedInstruction) {
         modal.showConfirmation(result.refinedInstruction);
       } else {
-        new import_obsidian24.Notice("No instruction received");
+        new import_obsidian25.Notice("No instruction received");
         modal.showError("No instruction received");
         instructionModeManager == null ? void 0 : instructionModeManager.clear();
       }
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : "Unknown error";
-      new import_obsidian24.Notice(`Error: ${errorMsg}`);
+      new import_obsidian25.Notice(`Error: ${errorMsg}`);
       modal == null ? void 0 : modal.showError(errorMsg);
       instructionModeManager == null ? void 0 : instructionModeManager.clear();
     }
@@ -20320,7 +20989,7 @@ var NavigationController = class {
 };
 
 // src/features/chat/controllers/SelectionController.ts
-var import_obsidian25 = require("obsidian");
+var import_obsidian26 = require("obsidian");
 var SELECTION_POLL_INTERVAL = 250;
 var SelectionController = class {
   constructor(app, indicatorEl, inputEl) {
@@ -20356,7 +21025,7 @@ var SelectionController = class {
   /** Polls editor selection and updates stored selection. */
   poll() {
     var _a, _b, _c, _d;
-    const view = this.app.workspace.getActiveViewOfType(import_obsidian25.MarkdownView);
+    const view = this.app.workspace.getActiveViewOfType(import_obsidian26.MarkdownView);
     if (!view) return;
     const editor = view.editor;
     const editorView = editor.cm;
@@ -21071,11 +21740,11 @@ ${this.formatAskUserQuestionFallback(parsedInput == null ? void 0 : parsedInput.
 };
 
 // src/features/chat/controllers/LearningRecordController.ts
-var import_obsidian27 = require("obsidian");
+var import_obsidian28 = require("obsidian");
 
 // src/ui/modals/LearningRecordSaveModal.ts
-var import_obsidian26 = require("obsidian");
-var LearningRecordSaveModal = class extends import_obsidian26.Modal {
+var import_obsidian27 = require("obsidian");
+var LearningRecordSaveModal = class extends import_obsidian27.Modal {
   constructor(app, input) {
     super(app);
     this.input = input;
@@ -21169,12 +21838,12 @@ var LearningRecordController = class {
     const snapshot = plugin.getLearningSnapshot(conversationId, messageId);
     const conversation = plugin.getConversationById(conversationId);
     if (!snapshot || !conversation) {
-      new import_obsidian27.Notice("\uC774 \uD559\uC2B5\uC758 \uAE30\uB85D \uCD08\uC548\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
+      new import_obsidian28.Notice("\uC774 \uD559\uC2B5\uC758 \uAE30\uB85D \uCD08\uC548\uC744 \uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
       return null;
     }
     const service = plugin.getLearningRecordSaveService();
     if (service.isSaving(conversationId, messageId)) {
-      new import_obsidian27.Notice("\uC800\uC7A5\uC774 \uC9C4\uD589 \uC911\uC785\uB2C8\uB2E4.");
+      new import_obsidian28.Notice("\uC800\uC7A5\uC774 \uC9C4\uD589 \uC911\uC785\uB2C8\uB2E4.");
       return null;
     }
     const earlier = await service.inspect(conversationId, messageId);
@@ -21218,31 +21887,130 @@ var LearningRecordController = class {
   async reveal(path21) {
     try {
       await this.plugin.app.workspace.openLinkText(path21, "", false);
-      new import_obsidian27.Notice(`\uC774\uBBF8 \uC800\uC7A5\uB41C \uD559\uC2B5 \uAE30\uB85D\uC785\uB2C8\uB2E4: ${path21}`);
+      new import_obsidian28.Notice(`\uC774\uBBF8 \uC800\uC7A5\uB41C \uD559\uC2B5 \uAE30\uB85D\uC785\uB2C8\uB2E4: ${path21}`);
     } catch (e) {
-      new import_obsidian27.Notice(`\uC774\uBBF8 \uC800\uC7A5\uB41C \uD559\uC2B5 \uAE30\uB85D\uC785\uB2C8\uB2E4: ${path21}`);
+      new import_obsidian28.Notice(`\uC774\uBBF8 \uC800\uC7A5\uB41C \uD559\uC2B5 \uAE30\uB85D\uC785\uB2C8\uB2E4: ${path21}`);
     }
   }
   report(outcome) {
     switch (outcome.kind) {
       case "saved":
-        new import_obsidian27.Notice(`\uD559\uC2B5 \uAE30\uB85D\uC744 \uC800\uC7A5\uD588\uC2B5\uB2C8\uB2E4: ${outcome.path}`);
+        new import_obsidian28.Notice(`\uD559\uC2B5 \uAE30\uB85D\uC744 \uC800\uC7A5\uD588\uC2B5\uB2C8\uB2E4: ${outcome.path}`);
         break;
       case "already-saved":
-        new import_obsidian27.Notice(`\uC774\uBBF8 \uC800\uC7A5\uB41C \uD559\uC2B5 \uAE30\uB85D\uC785\uB2C8\uB2E4: ${outcome.path}`);
+        new import_obsidian28.Notice(`\uC774\uBBF8 \uC800\uC7A5\uB41C \uD559\uC2B5 \uAE30\uB85D\uC785\uB2C8\uB2E4: ${outcome.path}`);
         break;
       case "saved-link-failed":
-        new import_obsidian27.Notice(`\uB178\uD2B8\uB294 \uC800\uC7A5\uB410\uC9C0\uB9CC \uB300\uD654 \uAE30\uB85D\uC5D0 \uC5F0\uACB0\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4: ${outcome.path}. \uB2E4\uC2DC \uB20C\uB7EC \uC5F0\uACB0\uB9CC \uBCF5\uAD6C\uD560 \uC218 \uC788\uACE0, \uB178\uD2B8\uB97C \uB610 \uB9CC\uB4E4\uC9C0\uB294 \uC54A\uC2B5\uB2C8\uB2E4.`);
+        new import_obsidian28.Notice(`\uB178\uD2B8\uB294 \uC800\uC7A5\uB410\uC9C0\uB9CC \uB300\uD654 \uAE30\uB85D\uC5D0 \uC5F0\uACB0\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4: ${outcome.path}. \uB2E4\uC2DC \uB20C\uB7EC \uC5F0\uACB0\uB9CC \uBCF5\uAD6C\uD560 \uC218 \uC788\uACE0, \uB178\uD2B8\uB97C \uB610 \uB9CC\uB4E4\uC9C0\uB294 \uC54A\uC2B5\uB2C8\uB2E4.`);
         break;
       case "conflict":
-        new import_obsidian27.Notice(`\uAC19\uC740 \uC704\uCE58\uC5D0 \uB2E4\uB978 \uB0B4\uC6A9\uC758 \uD30C\uC77C\uC774 \uC788\uC5B4 \uC800\uC7A5\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4: ${outcome.path}`);
+        new import_obsidian28.Notice(`\uAC19\uC740 \uC704\uCE58\uC5D0 \uB2E4\uB978 \uB0B4\uC6A9\uC758 \uD30C\uC77C\uC774 \uC788\uC5B4 \uC800\uC7A5\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4: ${outcome.path}`);
         break;
       case "needs-fresh-choice":
-        new import_obsidian27.Notice(`\uC800\uC7A5 \uACB0\uACFC\uB97C \uD655\uC778\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4(\uD30C\uC77C \uC5C6\uC74C): ${outcome.path}. \uC790\uB3D9\uC73C\uB85C \uB2E4\uC2DC \uB9CC\uB4E4\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.`);
+        new import_obsidian28.Notice(`\uC800\uC7A5 \uACB0\uACFC\uB97C \uD655\uC778\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4(\uD30C\uC77C \uC5C6\uC74C): ${outcome.path}. \uC790\uB3D9\uC73C\uB85C \uB2E4\uC2DC \uB9CC\uB4E4\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.`);
         break;
       case "rejected":
-        new import_obsidian27.Notice(outcome.reason === "intent-not-acknowledged" ? "\uC800\uC7A5 \uAE30\uB85D\uC744 \uC548\uC804\uD558\uAC8C \uB0A8\uAE30\uC9C0 \uBABB\uD574 \uB178\uD2B8\uB97C \uB9CC\uB4E4\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4." : outcome.reason === "invalid-record" ? "\uD559\uC2B5 \uAE30\uB85D \uD615\uC2DD(\uBA38\uB9AC\uB9D0\uC758 type, formatVersion, recordId)\uC774 \uB9DE\uC9C0 \uC54A\uC544 \uC800\uC7A5\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4." : "\uC800\uC7A5\uD560 \uC218 \uC5C6\uB294 \uC694\uCCAD\uC785\uB2C8\uB2E4.");
+        new import_obsidian28.Notice(outcome.reason === "intent-not-acknowledged" ? "\uC800\uC7A5 \uAE30\uB85D\uC744 \uC548\uC804\uD558\uAC8C \uB0A8\uAE30\uC9C0 \uBABB\uD574 \uB178\uD2B8\uB97C \uB9CC\uB4E4\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4." : outcome.reason === "invalid-record" ? "\uD559\uC2B5 \uAE30\uB85D \uD615\uC2DD(\uBA38\uB9AC\uB9D0\uC758 type, formatVersion, recordId)\uC774 \uB9DE\uC9C0 \uC54A\uC544 \uC800\uC7A5\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4." : "\uC800\uC7A5\uD560 \uC218 \uC5C6\uB294 \uC694\uCCAD\uC785\uB2C8\uB2E4.");
         break;
+    }
+  }
+};
+
+// src/features/chat/rendering/QuestionBankActions.ts
+var import_obsidian29 = require("obsidian");
+var QuestionBankActions = class {
+  constructor(app, state, getFolder) {
+    this.app = app;
+    this.state = state;
+    this.getFolder = getFolder;
+    this.rows = [];
+    this.feedbackIds = /* @__PURE__ */ new Set();
+    this.revision = 0;
+  }
+  reset(messages = []) {
+    var _a;
+    this.revision++;
+    this.rows = [];
+    this.feedbackIds.clear();
+    for (const message of messages) {
+      if (((_a = message.learningSnapshot) == null ? void 0 : _a.mode) !== "quiz") continue;
+      for (const ref of message.learningSnapshot.questions) {
+        if (ref.feedbackMessageId) this.feedbackIds.add(ref.feedbackMessageId);
+      }
+    }
+  }
+  attach(el, message, session = this.state.quizSession) {
+    const { currentConversationId, messages } = this.state;
+    if (!currentConversationId || message.requestOutcome !== "completed" || message.quizHint) return;
+    if (!session && !this.feedbackIds.has(message.id)) return;
+    const question = gradedQuestion(currentConversationId, messages, message.id, session);
+    if (!question) return;
+    const row = el.createDiv({ cls: "ocop-bank-actions" });
+    this.rows.push({ el: row, question, busy: false });
+  }
+  async refresh() {
+    var _a;
+    if (!this.rows.length) return;
+    const revision = ++this.revision;
+    const folder = (_a = this.getFolder()) != null ? _a : DEFAULT_QUESTION_BANK_FOLDER;
+    try {
+      const { items } = await questionBank(this.app).list(folder);
+      if (revision !== this.revision) return;
+      const byId = new Map(items.map((item) => [item.questionId, item]));
+      for (const row of this.rows) {
+        if (!row.busy) this.render(row, folder, byId.get(row.question.questionId));
+      }
+    } catch (e) {
+      if (revision !== this.revision) return;
+      for (const { el, question, busy } of this.rows) {
+        if (busy) continue;
+        el.empty();
+        el.createEl("button", { text: `${question.number}\uBC88 \uC990\uACA8\uCC3E\uAE30 \uB2E4\uC2DC \uD655\uC778` }).addEventListener("click", () => void this.refresh());
+      }
+    }
+  }
+  render(row, folder, item) {
+    var _a;
+    const { question, el } = row;
+    const active = (_a = item == null ? void 0 : item.favorite) != null ? _a : false;
+    const label = `${question.number}\uBC88 \uBB38\uC81C \uC990\uACA8\uCC3E\uAE30`;
+    el.empty();
+    const star = el.createEl("button", {
+      text: `${active ? "\u2605" : "\u2606"} ${label}`,
+      attr: {
+        type: "button",
+        "aria-label": label,
+        "aria-pressed": String(active),
+        title: active ? "\uC990\uACA8\uCC3E\uAE30\uC5D0\uC11C\uB9CC \uBE8D\uB2C8\uB2E4. \uB178\uD2B8\uB294 \uB0A8\uC2B5\uB2C8\uB2E4." : "\uBB38\uC81C\uC740\uD589\uC5D0 \uC800\uC7A5\uD569\uB2C8\uB2E4."
+      }
+    });
+    star.addEventListener("click", async () => {
+      var _a2;
+      if (row.busy) return;
+      if (folder !== ((_a2 = this.getFolder()) != null ? _a2 : DEFAULT_QUESTION_BANK_FOLDER)) {
+        await this.refresh();
+        return;
+      }
+      row.busy = star.disabled = true;
+      try {
+        const bank = questionBank(this.app);
+        const saved = item ? await bank.setFavorite(folder, question.questionId, !active) : await bank.save(folder, question);
+        this.render(row, folder, saved);
+      } catch (error) {
+        new import_obsidian29.Notice(error instanceof Error ? error.message : "\uC990\uACA8\uCC3E\uAE30\uB97C \uBCC0\uACBD\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
+        row.busy = false;
+        await this.refresh();
+      } finally {
+        row.busy = false;
+      }
+    });
+    if (item) {
+      const open = el.createEl("button", { text: `${question.number}\uBC88 \uB178\uD2B8 \uC5F4\uAE30`, attr: { type: "button", title: item.path } });
+      open.addEventListener("click", async () => {
+        open.disabled = true;
+        if (!await openBankNote(this.app, item.path)) await this.refresh();
+        open.disabled = false;
+      });
     }
   }
 };
@@ -22068,7 +22836,7 @@ var ChatState = class {
 async function dispatchLearningSetup(inputController, mode) {
   await (inputController == null ? void 0 : inputController.sendMessage({ content: `/${mode}` }));
 }
-var ObsidianCopilotView = class extends import_obsidian28.ItemView {
+var ObsidianCopilotView = class extends import_obsidian30.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.selectionController = null;
@@ -22152,7 +22920,8 @@ var ObsidianCopilotView = class extends import_obsidian28.ItemView {
     this.todoPanel.mount(this.messagesEl);
     const inputContainerEl = container.createDiv({ cls: "ocop-input-container" });
     this.buildInputArea(inputContainerEl);
-    this.renderer = new MessageRenderer(this.plugin.app, this, this.messagesEl);
+    const questions = new QuestionBankActions(this.plugin.app, this.state, () => this.plugin.settings.questionBankFolder);
+    this.renderer = new MessageRenderer(this.plugin.app, this, this.messagesEl, questions);
     this.initializeControllers();
     this.wireEventHandlers();
     this.renderer.setEditReviewHandlers({
@@ -22202,7 +22971,7 @@ var ObsidianCopilotView = class extends import_obsidian28.ItemView {
     const headerActions = header.createDiv({ cls: "ocop-header-actions" });
     const historyContainer = headerActions.createDiv({ cls: "ocop-history-container" });
     const trigger = historyContainer.createDiv({ cls: "ocop-header-btn" });
-    (0, import_obsidian28.setIcon)(trigger, "history");
+    (0, import_obsidian30.setIcon)(trigger, "history");
     trigger.setAttribute("aria-label", "Chat history");
     this.historyDropdown = historyContainer.createDiv({ cls: "ocop-history-menu" });
     trigger.addEventListener("click", (e) => {
@@ -22211,7 +22980,7 @@ var ObsidianCopilotView = class extends import_obsidian28.ItemView {
       (_a = this.conversationController) == null ? void 0 : _a.toggleHistoryDropdown();
     });
     const newBtn = headerActions.createDiv({ cls: "ocop-header-btn" });
-    (0, import_obsidian28.setIcon)(newBtn, "plus");
+    (0, import_obsidian30.setIcon)(newBtn, "plus");
     newBtn.setAttribute("aria-label", "New conversation");
     newBtn.addEventListener("click", () => {
       var _a;
@@ -22238,6 +23007,7 @@ var ObsidianCopilotView = class extends import_obsidian28.ItemView {
       this.inputEl,
       {
         getExcludedTags: () => this.plugin.settings.excludedTags,
+        getQuestionBankFolder: () => this.plugin.settings.questionBankFolder,
         onChipsChanged: () => {
           var _a;
           return (_a = this.renderer) == null ? void 0 : _a.scrollToBottomIfNeeded();
@@ -22305,7 +23075,7 @@ var ObsidianCopilotView = class extends import_obsidian28.ItemView {
         });
         if (!accepted) return false;
         if (this.plugin.isBashExpansionInFlight()) {
-          new import_obsidian28.Notice("\uC2E4\uD589 \uC911\uC778 \uC791\uC5C5\uC774 \uB05D\uB0A0 \uB54C\uAE4C\uC9C0 \uBAA8\uB4DC\uB97C \uBC14\uAFC0 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
+          new import_obsidian30.Notice("\uC2E4\uD589 \uC911\uC778 \uC791\uC5C5\uC774 \uB05D\uB0A0 \uB54C\uAE4C\uC9C0 \uBAA8\uB4DC\uB97C \uBC14\uAFC0 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
           return false;
         }
         if (this.plugin.getPermissionAuthorityEpoch() !== authorityEpoch || this.plugin.settings.selectedProvider !== provider) return false;
@@ -22366,7 +23136,7 @@ var ObsidianCopilotView = class extends import_obsidian28.ItemView {
       cls: "ocop-send-btn",
       attr: { type: "button", "aria-label": "Send message", title: "Send message" }
     });
-    (0, import_obsidian28.setIcon)(sendButton, "arrow-up");
+    (0, import_obsidian30.setIcon)(sendButton, "arrow-up");
     sendButton.addEventListener("click", () => {
       var _a;
       void ((_a = this.inputController) == null ? void 0 : _a.sendMessage());
@@ -22431,8 +23201,9 @@ var ObsidianCopilotView = class extends import_obsidian28.ItemView {
       },
       {
         onNewConversation: () => {
-          var _a;
-          (_a = this.socraticBanner) == null ? void 0 : _a.hide();
+          var _a, _b, _c;
+          (_b = (_a = this.renderer) == null ? void 0 : _a.questionActions) == null ? void 0 : _b.reset();
+          (_c = this.socraticBanner) == null ? void 0 : _c.hide();
         }
       }
     );
@@ -22585,22 +23356,24 @@ var ObsidianCopilotView = class extends import_obsidian28.ItemView {
         (_a = this.inputController) == null ? void 0 : _a.cancelStreaming();
       }
     });
-    this.registerEvent(this.plugin.app.vault.on("create", () => {
+    let refreshTimer;
+    const onFileChange = (file, oldPath) => {
       var _a;
-      return (_a = this.fileContextManager) == null ? void 0 : _a.markFilesCacheDirty();
-    }));
-    this.registerEvent(this.plugin.app.vault.on("delete", () => {
-      var _a;
-      return (_a = this.fileContextManager) == null ? void 0 : _a.markFilesCacheDirty();
-    }));
-    this.registerEvent(this.plugin.app.vault.on("rename", () => {
-      var _a;
-      return (_a = this.fileContextManager) == null ? void 0 : _a.markFilesCacheDirty();
-    }));
-    this.registerEvent(this.plugin.app.vault.on("modify", () => {
-      var _a;
-      return (_a = this.fileContextManager) == null ? void 0 : _a.markFilesCacheDirty();
-    }));
+      (_a = this.fileContextManager) == null ? void 0 : _a.markFilesCacheDirty();
+      const folder = this.plugin.settings.questionBankFolder;
+      if (isQuestionBankPath(file.path, folder) || oldPath && isQuestionBankPath(oldPath, folder)) {
+        clearTimeout(refreshTimer);
+        refreshTimer = setTimeout(() => {
+          var _a2, _b;
+          return void ((_b = (_a2 = this.renderer) == null ? void 0 : _a2.questionActions) == null ? void 0 : _b.refresh());
+        }, 150);
+      }
+    };
+    this.register(() => clearTimeout(refreshTimer));
+    this.registerEvent(this.plugin.app.vault.on("create", onFileChange));
+    this.registerEvent(this.plugin.app.vault.on("delete", onFileChange));
+    this.registerEvent(this.plugin.app.vault.on("rename", onFileChange));
+    this.registerEvent(this.plugin.app.vault.on("modify", onFileChange));
     this.registerEvent(
       this.plugin.app.workspace.on("file-open", (file) => {
         var _a;
@@ -22673,7 +23446,7 @@ var ObsidianCopilotView = class extends import_obsidian28.ItemView {
     }
     if (attached > 0) (_a = this.renderer) == null ? void 0 : _a.scrollToBottomIfNeeded();
     if (unresolved.length > 0) {
-      new import_obsidian28.Notice(`\uBCF4\uAD00\uD568\uC5D0\uC11C \uCC3E\uC744 \uC218 \uC5C6\uB294 \uD30C\uC77C\uC785\uB2C8\uB2E4: ${unresolved.join(", ")}`, 5e3);
+      new import_obsidian30.Notice(`\uBCF4\uAD00\uD568\uC5D0\uC11C \uCC3E\uC744 \uC218 \uC5C6\uB294 \uD30C\uC77C\uC785\uB2C8\uB2E4: ${unresolved.join(", ")}`, 5e3);
     }
   }
   generateId() {
@@ -22762,7 +23535,7 @@ function createProviderSelector(toolbar, plugin, onProviderChange, registerDocum
         var _a2;
         event.stopPropagation();
         if (isBusy()) {
-          new import_obsidian28.Notice(PROVIDER_BUSY_NOTICE);
+          new import_obsidian30.Notice(PROVIDER_BUSY_NOTICE);
           return;
         }
         if (ready) {
@@ -22788,7 +23561,7 @@ function createProviderSelector(toolbar, plugin, onProviderChange, registerDocum
   button.addEventListener("click", (event) => {
     event.stopPropagation();
     if (isBusy()) {
-      new import_obsidian28.Notice(PROVIDER_BUSY_NOTICE);
+      new import_obsidian30.Notice(PROVIDER_BUSY_NOTICE);
       return;
     }
     if (popover.hasClass("is-visible")) close();
@@ -22805,9 +23578,10 @@ function createProviderSelector(toolbar, plugin, onProviderChange, registerDocum
 }
 
 // src/features/settings/ObsidianCopilotSettings.ts
-var fs16 = __toESM(require("fs"));
-var import_obsidian31 = require("obsidian");
+var fs17 = __toESM(require("fs"));
+var import_obsidian33 = require("obsidian");
 var os9 = __toESM(require("os"));
+init_folder();
 init_providerRegistry();
 init_libreOffice();
 init_providerConnection();
@@ -22819,7 +23593,7 @@ init_BundledSkills();
 init_ObsidianSkillsInstaller();
 
 // src/features/settings/errorLogCopy.ts
-var import_obsidian30 = require("obsidian");
+var import_obsidian32 = require("obsidian");
 init_ErrorLog();
 init_FailureReport();
 async function copyRecentErrors(adapter, host, clipboard = typeof navigator === "undefined" ? void 0 : navigator.clipboard) {
@@ -22836,7 +23610,7 @@ async function copyRecentErrors(adapter, host, clipboard = typeof navigator === 
     });
     return;
   }
-  new import_obsidian30.Notice(entries.length > 0 ? `\uCD5C\uADFC \uC624\uB958 ${entries.length}\uAC74\uC744 \uBCF5\uC0AC\uD588\uC2B5\uB2C8\uB2E4.` : "\uAE30\uB85D\uB41C \uC624\uB958\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4.");
+  new import_obsidian32.Notice(entries.length > 0 ? `\uCD5C\uADFC \uC624\uB958 ${entries.length}\uAC74\uC744 \uBCF5\uC0AC\uD588\uC2B5\uB2C8\uB2E4.` : "\uAE30\uB85D\uB41C \uC624\uB958\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4.");
 }
 
 // src/features/settings/keyboardNavigation.ts
@@ -22917,7 +23691,7 @@ function getHotkeyForCommand(app, commandId) {
   if (!hotkeys || hotkeys.length === 0) return null;
   return hotkeys.map(formatHotkey).join(", ");
 }
-var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab {
+var ObsidianCopilotSettingTab = class extends import_obsidian33.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     /**
@@ -22939,13 +23713,13 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
     var _a, _b;
     const descriptor = getProviderDescriptor(providerId);
     const stored = (_b = (_a = this.plugin.providerConnections) == null ? void 0 : _a[providerId]) == null ? void 0 : _b.state;
-    const row = new import_obsidian31.Setting(containerEl).setName(descriptor.label).setDesc(connectionLabel(stored));
+    const row = new import_obsidian33.Setting(containerEl).setName(descriptor.label).setDesc(connectionLabel(stored));
     row.addButton((button) => {
       const label = (state) => state === "connected" ? "\uB2E4\uC2DC \uC5F0\uACB0" : "\uC5F0\uACB0";
       button.setButtonText(label(stored));
       button.onClick(async () => {
         if (this.plugin.isBashExpansionInFlight()) {
-          new import_obsidian31.Notice("\uC2E4\uD589 \uC911\uC778 \uC791\uC5C5\uC774 \uB05D\uB0A0 \uB54C\uAE4C\uC9C0 provider\uB97C \uBC14\uAFC0 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
+          new import_obsidian33.Notice("\uC2E4\uD589 \uC911\uC778 \uC791\uC5C5\uC774 \uB05D\uB0A0 \uB54C\uAE4C\uC9C0 provider\uB97C \uBC14\uAFC0 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
           return;
         }
         const { SetupWizardModal: SetupWizardModal2 } = await Promise.resolve().then(() => (init_SetupWizardModal(), SetupWizardModal_exports));
@@ -22983,7 +23757,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
       await this.plugin.saveSettings();
     };
     if (defaultModelSource(provider) === "copilot-catalog") {
-      new import_obsidian31.Setting(containerEl).setName("\uAE30\uBCF8 \uBAA8\uB378").setDesc("\uCC44\uD305\uACFC \uC778\uB77C\uC778 \uD3B8\uC9D1\uC5D0 \uC4F8 GitHub Copilot \uBAA8\uB378\uC785\uB2C8\uB2E4.").addDropdown((dropdown) => {
+      new import_obsidian33.Setting(containerEl).setName("\uAE30\uBCF8 \uBAA8\uB378").setDesc("\uCC44\uD305\uACFC \uC778\uB77C\uC778 \uD3B8\uC9D1\uC5D0 \uC4F8 GitHub Copilot \uBAA8\uB378\uC785\uB2C8\uB2E4.").addDropdown((dropdown) => {
         for (const model of COPILOT_MODELS) {
           dropdown.addOption(model.value, `${model.label} - ${model.costLabel}`);
         }
@@ -22992,7 +23766,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
       return;
     }
     const stored = ((_b = (_a = this.plugin.settings.providerModels) == null ? void 0 : _a[provider]) == null ? void 0 : _b.trim()) || "";
-    const row = new import_obsidian31.Setting(containerEl).setName("\uAE30\uBCF8 \uBAA8\uB378").setDesc(`${descriptor.label}\uC5D0 \uBCF4\uB0BC \uBAA8\uB378\uC785\uB2C8\uB2E4. \uBE44\uC6CC \uB450\uBA74 CLI \uAE30\uBCF8\uAC12\uC744 \uC501\uB2C8\uB2E4.`);
+    const row = new import_obsidian33.Setting(containerEl).setName("\uAE30\uBCF8 \uBAA8\uB378").setDesc(`${descriptor.label}\uC5D0 \uBCF4\uB0BC \uBAA8\uB378\uC785\uB2C8\uB2E4. \uBE44\uC6CC \uB450\uBA74 CLI \uAE30\uBCF8\uAC12\uC744 \uC501\uB2C8\uB2E4.`);
     const showList = (options) => {
       row.controlEl.empty();
       row.addDropdown((dropdown) => {
@@ -23064,7 +23838,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
       });
     }
     const skillsInstalled = isObsidianSkillsInstalled(this.app, skillProvider);
-    new import_obsidian31.Setting(skillsContentEl).setName("Obsidian context skills").setDesc(
+    new import_obsidian33.Setting(skillsContentEl).setName("Obsidian context skills").setDesc(
       skillsInstalled ? `\uC124\uCE58\uB428 - ${getProviderDescriptor(skillProvider).label}\uAC00 Obsidian \uBB38\uBC95\uC744 \uC774\uD574\uD569\uB2C8\uB2E4.` : "\uC124\uCE58 \uC548 \uB428 - \uB300\uBD80\uBD84\uC758 \uD559\uC0DD\uC5D0\uAC8C \uAD8C\uC7A5\uD569\uB2C8\uB2E4."
     ).addButton((button) => {
       if (skillsInstalled) {
@@ -23095,22 +23869,22 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
     const docRoot = autoSkillsRoot(skillProvider);
     const docVault = this.app.vault.adapter.basePath;
     const DOC_SKILL_NAMES = ["pdf", "xlsx", "docx", "pptx"];
-    const missingDocSkills = docVault ? DOC_SKILL_NAMES.filter((name) => !fs16.existsSync(`${docVault}/${docRoot}/${name}/SKILL.md`)) : DOC_SKILL_NAMES;
+    const missingDocSkills = docVault ? DOC_SKILL_NAMES.filter((name) => !fs17.existsSync(`${docVault}/${docRoot}/${name}/SKILL.md`)) : DOC_SKILL_NAMES;
     const docProblems = (_b = (_a = this.plugin.bundledSkillProblems) == null ? void 0 : _a.get(docRoot)) != null ? _b : [];
-    new import_obsidian31.Setting(skillsContentEl).setName("\uBB38\uC11C \uC2A4\uD0AC (PDF\xB7\uC5D1\uC140\xB7\uC6CC\uB4DC\xB7PPT)").setDesc((missingDocSkills.length === 0 ? `\uC124\uCE58\uB428 - ${docRoot}` : `\uC5C6\uC74C: ${missingDocSkills.join(", ")} - \uC124\uCE58\uB97C \uB204\uB974\uBA74 \uB2E4\uC2DC \uB123\uC2B5\uB2C8\uB2E4. \uC77C\uBD80 \uAE30\uB2A5\uC740 LibreOffice\uAC00 \uC788\uC5B4\uC57C \uB3D9\uC791\uD569\uB2C8\uB2E4.`) + (docProblems.length > 0 ? ` \uC190\uB300\uC9C0 \uC54A\uC740 \uD3F4\uB354: ${docProblems.join(" / ")}` : "")).addButton((button) => {
+    new import_obsidian33.Setting(skillsContentEl).setName("\uBB38\uC11C \uC2A4\uD0AC (PDF\xB7\uC5D1\uC140\xB7\uC6CC\uB4DC\xB7PPT)").setDesc((missingDocSkills.length === 0 ? `\uC124\uCE58\uB428 - ${docRoot}` : `\uC5C6\uC74C: ${missingDocSkills.join(", ")} - \uC124\uCE58\uB97C \uB204\uB974\uBA74 \uB2E4\uC2DC \uB123\uC2B5\uB2C8\uB2E4. \uC77C\uBD80 \uAE30\uB2A5\uC740 LibreOffice\uAC00 \uC788\uC5B4\uC57C \uB3D9\uC791\uD569\uB2C8\uB2E4.`) + (docProblems.length > 0 ? ` \uC190\uB300\uC9C0 \uC54A\uC740 \uD3F4\uB354: ${docProblems.join(" / ")}` : "")).addButton((button) => {
       if (missingDocSkills.length === 0) return;
       button.setButtonText("\uC124\uCE58").setCta().onClick(async () => {
         button.setDisabled(true);
         await this.plugin.storage.clearBundledSkills(docRoot, missingDocSkills);
         await this.plugin.ensureBundledSkills(skillProvider);
         const leftover = docVault ? docInstallLeftoverMessage(docVault, docRoot, missingDocSkills) : null;
-        if (leftover) new import_obsidian31.Notice(leftover, 12e3);
+        if (leftover) new import_obsidian33.Notice(leftover, 12e3);
         this.display();
       });
     });
     if (process.platform === "darwin" || process.platform === "win32") {
       const officeDir = findLibreOffice({ platform: process.platform, env: process.env, home: os9.homedir() });
-      new import_obsidian31.Setting(skillsContentEl).setName("LibreOffice").setDesc(officeDir ? `\uCC3E\uC74C - ${officeDir}. \uBB38\uC11C \uC2A4\uD0AC\uC758 \uBAA8\uB4E0 \uAE30\uB2A5\uC744 \uC4F8 \uC218 \uC788\uC5B4\uC694.` : "\uC5C6\uC74C - \uC5D1\uC140 \uC218\uC2DD \uB2E4\uC2DC \uACC4\uC0B0, \uC6CC\uB4DC\xB7PPT\uB97C PDF\uB85C \uBC14\uAFB8\uAE30 \uAC19\uC740 \uAE30\uB2A5\uC5D0 \uD544\uC694\uD574\uC694.").addButton((button) => button.setButtonText("\uB2E4\uC2DC \uD655\uC778").onClick(() => this.display())).addButton((button) => {
+      new import_obsidian33.Setting(skillsContentEl).setName("LibreOffice").setDesc(officeDir ? `\uCC3E\uC74C - ${officeDir}. \uBB38\uC11C \uC2A4\uD0AC\uC758 \uBAA8\uB4E0 \uAE30\uB2A5\uC744 \uC4F8 \uC218 \uC788\uC5B4\uC694.` : "\uC5C6\uC74C - \uC5D1\uC140 \uC218\uC2DD \uB2E4\uC2DC \uACC4\uC0B0, \uC6CC\uB4DC\xB7PPT\uB97C PDF\uB85C \uBC14\uAFB8\uAE30 \uAC19\uC740 \uAE30\uB2A5\uC5D0 \uD544\uC694\uD574\uC694.").addButton((button) => button.setButtonText("\uB2E4\uC2DC \uD655\uC778").onClick(() => this.display())).addButton((button) => {
         if (officeDir) return;
         button.setButtonText("\uC124\uCE58 \uC548\uB0B4 \uBCF4\uAE30").setCta().onClick(() => {
           void this.plugin.maybeShowLibreOfficeNotice(true);
@@ -23119,7 +23893,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
     }
     let skillUrl = "";
     let textInput = null;
-    new import_obsidian31.Setting(skillsContentEl).setName("Install custom skill from GitHub").setDesc(`${getProviderDescriptor(skillProvider).label}\uC758 \uC2A4\uD0AC \uD3F4\uB354\uB85C \uBC1B\uC2B5\uB2C8\uB2E4. \uC2A4\uD0AC \uD3F4\uB354 \uC8FC\uC18C(.../tree/main/skills/docx)\uB97C \uB123\uC73C\uBA74 \uB538\uB9B0 \uC2A4\uD06C\uB9BD\uD2B8\uAE4C\uC9C0 \uBC1B\uACE0, \uC800\uC7A5\uC18C\uB098 SKILL.md \uC8FC\uC18C\uB294 \uADF8 \uD30C\uC77C \uD55C \uC7A5\uB9CC \uBC1B\uC2B5\uB2C8\uB2E4.`).addText((text) => {
+    new import_obsidian33.Setting(skillsContentEl).setName("Install custom skill from GitHub").setDesc(`${getProviderDescriptor(skillProvider).label}\uC758 \uC2A4\uD0AC \uD3F4\uB354\uB85C \uBC1B\uC2B5\uB2C8\uB2E4. \uC2A4\uD0AC \uD3F4\uB354 \uC8FC\uC18C(.../tree/main/skills/docx)\uB97C \uB123\uC73C\uBA74 \uB538\uB9B0 \uC2A4\uD06C\uB9BD\uD2B8\uAE4C\uC9C0 \uBC1B\uACE0, \uC800\uC7A5\uC18C\uB098 SKILL.md \uC8FC\uC18C\uB294 \uADF8 \uD30C\uC77C \uD55C \uC7A5\uB9CC \uBC1B\uC2B5\uB2C8\uB2E4.`).addText((text) => {
       textInput = text.inputEl;
       text.setPlaceholder("https://github.com/username/repo").onChange(async (value) => {
         skillUrl = value;
@@ -23127,7 +23901,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
     }).addButton((button) => {
       button.setButtonText("Install").setCta().onClick(async () => {
         if (!skillUrl) {
-          new import_obsidian31.Notice("Please enter a URL");
+          new import_obsidian33.Notice("Please enter a URL");
           return;
         }
         button.setButtonText("Installing...").setDisabled(true);
@@ -23168,7 +23942,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
     for (const suggestion of SKILL_SUGGESTIONS) {
       const chipEl = suggestionsEl.createDiv({ cls: "ocop-skill-chip" });
       const iconEl = chipEl.createSpan({ cls: "ocop-skill-chip-icon" });
-      (0, import_obsidian31.setIcon)(iconEl, suggestion.icon);
+      (0, import_obsidian33.setIcon)(iconEl, suggestion.icon);
       chipEl.createSpan({ text: suggestion.label });
       chipEl.addEventListener("click", () => {
         if (textInput) {
@@ -23224,23 +23998,23 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
     this.probes = new AbortController();
     containerEl.empty();
     containerEl.addClass("ocop-settings");
-    new import_obsidian31.Setting(containerEl).setName("Quick Start").setHeading();
+    new import_obsidian33.Setting(containerEl).setName("Quick Start").setHeading();
     containerEl.createDiv({
       cls: "setting-item-description",
       text: "Start here: choose your default model and install Obsidian context support."
     });
-    new import_obsidian31.Setting(containerEl).setName("What should Obsidian AI Tutor call you?").setDesc("Your name for personalized greetings (leave empty for generic greetings)").addText(
+    new import_obsidian33.Setting(containerEl).setName("What should Obsidian AI Tutor call you?").setDesc("Your name for personalized greetings (leave empty for generic greetings)").addText(
       (text) => text.setPlaceholder("Enter your name").setValue(this.plugin.settings.userName).onChange(async (value) => {
         this.plugin.settings.userName = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian31.Setting(containerEl).setName("AI provider").setDesc("Choose one official CLI; only the selected provider is used for requests.").addDropdown((dropdown) => {
+    new import_obsidian33.Setting(containerEl).setName("AI provider").setDesc("Choose one official CLI; only the selected provider is used for requests.").addDropdown((dropdown) => {
       for (const provider of PROVIDERS) dropdown.addOption(provider.id, provider.label);
       dropdown.setValue(this.plugin.settings.selectedProvider).onChange(async (value) => {
         var _a;
         if (this.plugin.isBashExpansionInFlight()) {
-          new import_obsidian31.Notice("\uC2E4\uD589 \uC911\uC778 \uC791\uC5C5\uC774 \uB05D\uB0A0 \uB54C\uAE4C\uC9C0 provider\uB97C \uBC14\uAFC0 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
+          new import_obsidian33.Notice("\uC2E4\uD589 \uC911\uC778 \uC791\uC5C5\uC774 \uB05D\uB0A0 \uB54C\uAE4C\uC9C0 provider\uB97C \uBC14\uAFC0 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.");
           dropdown.setValue(this.plugin.settings.selectedProvider);
           return;
         }
@@ -23255,7 +24029,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
     for (const provider of PROVIDERS) {
       this.renderProviderConnectionRow(containerEl, provider.id);
     }
-    new import_obsidian31.Setting(containerEl).setName("\uC124\uCE58 \uB9C8\uBC95\uC0AC").setDesc("\uC5EC\uB7EC AI\uB97C \uD55C \uBC88\uC5D0 \uC124\uCE58\uD558\uACE0 \uB85C\uADF8\uC778\uD569\uB2C8\uB2E4. \uAE30\uBCF8\uC73C\uB85C \uC4F8 AI\uB294 \uB9C8\uC9C0\uB9C9\uC5D0 \uACE0\uB985\uB2C8\uB2E4.").addButton((button) => {
+    new import_obsidian33.Setting(containerEl).setName("\uC124\uCE58 \uB9C8\uBC95\uC0AC").setDesc("\uC5EC\uB7EC AI\uB97C \uD55C \uBC88\uC5D0 \uC124\uCE58\uD558\uACE0 \uB85C\uADF8\uC778\uD569\uB2C8\uB2E4. \uAE30\uBCF8\uC73C\uB85C \uC4F8 AI\uB294 \uB9C8\uC9C0\uB9C9\uC5D0 \uACE0\uB985\uB2C8\uB2E4.").addButton((button) => {
       button.setButtonText("\uC5F4\uAE30");
       button.onClick(async () => {
         const { SetupWizardModal: SetupWizardModal2 } = await Promise.resolve().then(() => (init_SetupWizardModal(), SetupWizardModal_exports));
@@ -23272,7 +24046,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
     const pathProvider = this.plugin.settings.selectedProvider;
     const pathDescriptor = getProviderDescriptor(pathProvider);
     const storedCliPath = getConfiguredProviderCliPath(this.plugin.settings, pathProvider);
-    const cliPathSetting = new import_obsidian31.Setting(containerEl).setName(`${pathDescriptor.label} \uC2E4\uD589 \uACBD\uB85C`).setDesc(`\uC790\uB3D9\uC73C\uB85C \uCC3E\uC73C\uBA74 \uBE44\uC6CC \uB450\uC138\uC694. \uBABB \uCC3E\uC744 \uB54C\uB9CC "which ${pathDescriptor.command}" \uACB0\uACFC\uB97C \uBD99\uC5EC \uB123\uC2B5\uB2C8\uB2E4.`);
+    const cliPathSetting = new import_obsidian33.Setting(containerEl).setName(`${pathDescriptor.label} \uC2E4\uD589 \uACBD\uB85C`).setDesc(`\uC790\uB3D9\uC73C\uB85C \uCC3E\uC73C\uBA74 \uBE44\uC6CC \uB450\uC138\uC694. \uBABB \uCC3E\uC744 \uB54C\uB9CC "which ${pathDescriptor.command}" \uACB0\uACFC\uB97C \uBD99\uC5EC \uB123\uC2B5\uB2C8\uB2E4.`);
     const cliPathValidationEl = containerEl.createDiv({ cls: "ocop-cli-path-validation" });
     cliPathValidationEl.style.color = "var(--text-error)";
     cliPathValidationEl.style.fontSize = "0.85em";
@@ -23283,8 +24057,8 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
       const trimmed = value.trim();
       if (!trimmed || trimmed === pathDescriptor.command) return null;
       const expandedPath = expandHomePath(trimmed);
-      if (!fs16.existsSync(expandedPath)) return "Path does not exist";
-      return fs16.statSync(expandedPath).isFile() ? null : "Path is a directory, not a file";
+      if (!fs17.existsSync(expandedPath)) return "Path does not exist";
+      return fs17.statSync(expandedPath).isFile() ? null : "Path is a directory, not a file";
     };
     cliPathSetting.addText((text) => {
       const placeholder = process.platform === "win32" ? `C:\\Program Files\\${pathDescriptor.command}.exe` : `/usr/local/bin/${pathDescriptor.command}`;
@@ -23336,7 +24110,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
       cls: "setting-item-description",
       text: "Control how chat behaves day to day without touching advanced system settings."
     });
-    new import_obsidian31.Setting(chatContentEl).setName("Excluded tags").setDesc("Notes with these tags will not auto-load as context (one per line, without #)").addTextArea((text) => {
+    new import_obsidian33.Setting(chatContentEl).setName("Excluded tags").setDesc("Notes with these tags will not auto-load as context (one per line, without #)").addTextArea((text) => {
       text.setPlaceholder("system\nprivate\ndraft").setValue(this.plugin.settings.excludedTags.join("\n")).onChange(async (value) => {
         this.plugin.settings.excludedTags = value.split(/\r?\n/).map((entry) => entry.trim().replace(/^#/, "")).filter((entry) => entry.length > 0);
         await this.plugin.saveSettings();
@@ -23344,14 +24118,14 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
       text.inputEl.rows = 4;
       text.inputEl.cols = 30;
     });
-    new import_obsidian31.Setting(chatContentEl).setName("Media folder").setDesc("Folder containing attachments/images. Leave empty for vault root.").addText((text) => {
+    new import_obsidian33.Setting(chatContentEl).setName("Media folder").setDesc("Folder containing attachments/images. Leave empty for vault root.").addText((text) => {
       text.setPlaceholder("attachments").setValue(this.plugin.settings.mediaFolder).onChange(async (value) => {
         this.plugin.settings.mediaFolder = value.trim();
         await this.plugin.saveSettings();
       });
       text.inputEl.addClass("ocop-settings-media-input");
     });
-    new import_obsidian31.Setting(chatContentEl).setName("\uD559\uC2B5 \uAE30\uB85D \uC800\uC7A5 \uC704\uCE58").setDesc("\uD559\uC2B5\uC774 \uB05D\uB09C \uB4A4 \uC800\uC7A5\uD558\uB294 \uAE30\uB85D \uB178\uD2B8\uAC00 \uB9CC\uB4E4\uC5B4\uC9C8 \uBCF4\uAD00\uD568 \uB0B4 \uD3F4\uB354\uC785\uB2C8\uB2E4. \uC800\uC7A5\uD560 \uB54C\uB9C8\uB2E4 \uC704\uCE58\uC640 \uB0B4\uC6A9\uC744 \uBCF4\uC5EC \uB4DC\uB9AC\uACE0 \uD5C8\uB77D\uC744 \uBC1B\uC73C\uBA70, \uD3F4\uB354\uB97C \uBC14\uAFD4\uB3C4 \uC774\uBBF8 \uC800\uC7A5\uB41C \uAE30\uB85D\uC740 \uC62E\uAE30\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.").addText((text) => {
+    new import_obsidian33.Setting(chatContentEl).setName("\uD559\uC2B5 \uAE30\uB85D \uC800\uC7A5 \uC704\uCE58").setDesc("\uD559\uC2B5\uC774 \uB05D\uB09C \uB4A4 \uC800\uC7A5\uD558\uB294 \uAE30\uB85D \uB178\uD2B8\uAC00 \uB9CC\uB4E4\uC5B4\uC9C8 \uBCF4\uAD00\uD568 \uB0B4 \uD3F4\uB354\uC785\uB2C8\uB2E4. \uC800\uC7A5\uD560 \uB54C\uB9C8\uB2E4 \uC704\uCE58\uC640 \uB0B4\uC6A9\uC744 \uBCF4\uC5EC \uB4DC\uB9AC\uACE0 \uD5C8\uB77D\uC744 \uBC1B\uC73C\uBA70, \uD3F4\uB354\uB97C \uBC14\uAFD4\uB3C4 \uC774\uBBF8 \uC800\uC7A5\uB41C \uAE30\uB85D\uC740 \uC62E\uAE30\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.").addText((text) => {
       text.setPlaceholder(DEFAULT_LEARNING_RECORDS_FOLDER).setValue(this.plugin.settings.learningRecordsFolder).onChange(async (value) => {
         const folder = normalizeVaultPath(value);
         if (!folder) {
@@ -23364,13 +24138,27 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
       });
       text.inputEl.addClass("ocop-settings-media-input");
     });
-    new import_obsidian31.Setting(chatContentEl).setName("Web search").setDesc("Controls Web search for normal chat and Socratic mode. Quiz uses Web by difficulty (\uD558/\uC911 off, \uC0C1 on). Agy receives an instruction not to search when Web is off, but its CLI may still search; the first affected request shows a notice.").addToggle(
+    new import_obsidian33.Setting(chatContentEl).setName("\uBB38\uC81C\uC740\uD589 \uC800\uC7A5 \uC704\uCE58").setDesc("\uBCF4\uAD00\uD568\uC5D0\uC11C \uBCF4\uC774\uB294 \uD3F4\uB354\uB97C \uC785\uB825\uD558\uC138\uC694. \uCC98\uC74C \uBB38\uC81C\uB97C \uC800\uC7A5\uD560 \uB54C \uD3F4\uB354\uB97C \uB9CC\uB4ED\uB2C8\uB2E4. \uC704\uCE58\uB97C \uBC14\uAFD4\uB3C4 \uAE30\uC874 \uBB38\uC81C\uB294 \uC62E\uAE30\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.").addText((text) => {
+      var _a;
+      text.setPlaceholder(DEFAULT_QUESTION_BANK_FOLDER).setValue((_a = this.plugin.settings.questionBankFolder) != null ? _a : DEFAULT_QUESTION_BANK_FOLDER).onChange(async (value) => {
+        const folder = normalizeQuestionBankFolder(value);
+        if (!folder) {
+          text.inputEl.setAttribute("aria-invalid", "true");
+          return;
+        }
+        text.inputEl.removeAttribute("aria-invalid");
+        this.plugin.settings.questionBankFolder = folder;
+        await this.plugin.saveSettings();
+      });
+      text.inputEl.addClass("ocop-settings-media-input");
+    });
+    new import_obsidian33.Setting(chatContentEl).setName("Web search").setDesc("Controls Web search for normal chat and Socratic mode. Quiz uses Web by difficulty (\uD558/\uC911 off, \uC0C1 on). Agy receives an instruction not to search when Web is off, but its CLI may still search; the first affected request shows a notice.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.enableWebSearch).onChange(async (value) => {
         this.plugin.settings.enableWebSearch = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian31.Setting(chatContentEl).setName("Auto-generate conversation titles").setDesc("Automatically generate conversation titles after the first exchange.").addToggle(
+    new import_obsidian33.Setting(chatContentEl).setName("Auto-generate conversation titles").setDesc("Automatically generate conversation titles after the first exchange.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.enableAutoTitleGeneration).onChange(async (value) => {
         this.plugin.settings.enableAutoTitleGeneration = value;
         await this.plugin.saveSettings();
@@ -23378,7 +24166,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
       })
     );
     if (this.plugin.settings.enableAutoTitleGeneration && this.plugin.settings.selectedProvider === "copilot") {
-      new import_obsidian31.Setting(chatContentEl).setName("Title generation model").setDesc("Model used for auto-generating conversation titles.").addDropdown((dropdown) => {
+      new import_obsidian33.Setting(chatContentEl).setName("Title generation model").setDesc("Model used for auto-generating conversation titles.").addDropdown((dropdown) => {
         dropdown.addOption("", "Auto");
         for (const model of COPILOT_MODELS) {
           dropdown.addOption(model.value, model.label);
@@ -23403,18 +24191,18 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
       },
       baseAriaLabel: "Advanced settings"
     });
-    new import_obsidian31.Setting(advancedContentEl).setName("Workflows & Shortcuts").setHeading();
+    new import_obsidian33.Setting(advancedContentEl).setName("Workflows & Shortcuts").setHeading();
     advancedContentEl.createDiv({
       cls: "setting-item-description",
       text: "Configure optional workflow presets and keyboard shortcuts once you are comfortable with the basics."
     });
     const inlineEditCommandId = "obsidian-ai-tutor:inline-edit";
     const inlineEditHotkey = getHotkeyForCommand(this.app, inlineEditCommandId);
-    new import_obsidian31.Setting(advancedContentEl).setName("Inline edit hotkey").setDesc(inlineEditHotkey ? `Current: ${inlineEditHotkey}` : "No hotkey set. Click to configure.").addButton((button) => button.setButtonText(inlineEditHotkey ? "Change" : "Set hotkey").onClick(() => openHotkeySettings(this.app)));
+    new import_obsidian33.Setting(advancedContentEl).setName("Inline edit hotkey").setDesc(inlineEditHotkey ? `Current: ${inlineEditHotkey}` : "No hotkey set. Click to configure.").addButton((button) => button.setButtonText(inlineEditHotkey ? "Change" : "Set hotkey").onClick(() => openHotkeySettings(this.app)));
     const openChatCommandId = "obsidian-ai-tutor:open-view";
     const openChatHotkey = getHotkeyForCommand(this.app, openChatCommandId);
-    new import_obsidian31.Setting(advancedContentEl).setName("Open chat hotkey").setDesc(openChatHotkey ? `Current: ${openChatHotkey}` : "No hotkey set. Click to configure.").addButton((button) => button.setButtonText(openChatHotkey ? "Change" : "Set hotkey").onClick(() => openHotkeySettings(this.app)));
-    new import_obsidian31.Setting(advancedContentEl).setName("Workflow Presets").setHeading();
+    new import_obsidian33.Setting(advancedContentEl).setName("Open chat hotkey").setDesc(openChatHotkey ? `Current: ${openChatHotkey}` : "No hotkey set. Click to configure.").addButton((button) => button.setButtonText(openChatHotkey ? "Change" : "Set hotkey").onClick(() => openHotkeySettings(this.app)));
+    new import_obsidian33.Setting(advancedContentEl).setName("Workflow Presets").setHeading();
     const slashCommandsDesc = advancedContentEl.createDiv({ cls: "ocop-slash-settings-desc" });
     slashCommandsDesc.createEl("p", {
       text: "Create custom prompt templates triggered by /command. Use $ARGUMENTS for all arguments, $1/$2 for positional args, @file for file content, and !`bash` for command output.",
@@ -23422,24 +24210,24 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
     });
     const slashCommandsContainer = advancedContentEl.createDiv({ cls: "ocop-slash-commands-container" });
     new SlashCommandSettings(slashCommandsContainer, this.plugin);
-    new import_obsidian31.Setting(advancedContentEl).setName("Safety & Permissions").setHeading();
+    new import_obsidian33.Setting(advancedContentEl).setName("Safety & Permissions").setHeading();
     advancedContentEl.createDiv({
       cls: "setting-item-description",
       text: "The toggle below is the main safety control for beginners. Detailed allow/block rules are in Advanced."
     });
-    new import_obsidian31.Setting(advancedContentEl).setName("\uC778\uB77C\uC778 Bash \uBA85\uB839 \uCC28\uB2E8").setDesc("\uC2AC\uB798\uC2DC \uBA85\uB839 \uC548\uC758 !`\uBA85\uB839` \uC2E4\uD589\uC5D0\uB9CC \uC801\uC6A9\uB429\uB2C8\uB2E4. AI\uAC00 \uC2A4\uC2A4\uB85C \uC2E4\uD589\uD558\uB294 \uBA85\uB839\uC740 \uB9C9\uC9C0 \uBABB\uD569\uB2C8\uB2E4 \u2014 AI\uC758 \uAD8C\uD55C\uC740 Ask/Agent \uD1A0\uAE00\uB85C \uC870\uC808\uD558\uC138\uC694.").addToggle(
+    new import_obsidian33.Setting(advancedContentEl).setName("\uC778\uB77C\uC778 Bash \uBA85\uB839 \uCC28\uB2E8").setDesc("\uC2AC\uB798\uC2DC \uBA85\uB839 \uC548\uC758 !`\uBA85\uB839` \uC2E4\uD589\uC5D0\uB9CC \uC801\uC6A9\uB429\uB2C8\uB2E4. AI\uAC00 \uC2A4\uC2A4\uB85C \uC2E4\uD589\uD558\uB294 \uBA85\uB839\uC740 \uB9C9\uC9C0 \uBABB\uD569\uB2C8\uB2E4 \u2014 AI\uC758 \uAD8C\uD55C\uC740 Ask/Agent \uD1A0\uAE00\uB85C \uC870\uC808\uD558\uC138\uC694.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.enableBlocklist).onChange(async (value) => {
         this.plugin.settings.enableBlocklist = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian31.Setting(advancedContentEl).setName("Enable inline bash in slash commands").setDesc("Allow !`command` syntax in workflow presets to execute shell commands. Disabled by default for security \u2014 enable only if you trust your slash command sources.").addToggle(
+    new import_obsidian33.Setting(advancedContentEl).setName("Enable inline bash in slash commands").setDesc("Allow !`command` syntax in workflow presets to execute shell commands. Disabled by default for security \u2014 enable only if you trust your slash command sources.").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.enableInlineBash).onChange(async (value) => {
         this.plugin.settings.enableInlineBash = value;
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian31.Setting(advancedContentEl).setName("Agy \uC704\uD5D8 Agent \uBAA8\uB4DC \uD5C8\uC6A9").setDesc("\uCC44\uD305\uC5D0\uC11C Agy\uB97C Agent\uB85C \uBC14\uAFC0 \uB54C \uB728\uB294 \uD655\uC778 \uCC3D\uC5D0\uC11C \uD5C8\uC6A9\uD558\uBA74 \uC790\uB3D9\uC73C\uB85C \uCF1C\uC9D1\uB2C8\uB2E4. \uB044\uBA74 Agy\uB294 Ask(\uC77D\uAE30 \uC804\uC6A9)\uB85C\uB9CC \uB3D9\uC791\uD569\uB2C8\uB2E4.").addToggle((toggle) => {
+    new import_obsidian33.Setting(advancedContentEl).setName("Agy \uC704\uD5D8 Agent \uBAA8\uB4DC \uD5C8\uC6A9").setDesc("\uCC44\uD305\uC5D0\uC11C Agy\uB97C Agent\uB85C \uBC14\uAFC0 \uB54C \uB728\uB294 \uD655\uC778 \uCC3D\uC5D0\uC11C \uD5C8\uC6A9\uD558\uBA74 \uC790\uB3D9\uC73C\uB85C \uCF1C\uC9D1\uB2C8\uB2E4. \uB044\uBA74 Agy\uB294 Ask(\uC77D\uAE30 \uC804\uC6A9)\uB85C\uB9CC \uB3D9\uC791\uD569\uB2C8\uB2E4.").addToggle((toggle) => {
       var _a;
       return toggle.setValue((_a = this.plugin.settings.allowUnsafeAgyAgent) != null ? _a : false).onChange(async (value) => {
         if (!value) {
@@ -23460,7 +24248,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
     const platformKey = getCurrentPlatformKey();
     const isWindows4 = platformKey === "windows";
     const platformLabel = isWindows4 ? "Windows" : "Unix";
-    new import_obsidian31.Setting(advancedContentEl).setName(`Blocked commands (${platformLabel})`).setDesc(`Patterns to block on ${platformLabel} (one per line). Supports regex.`).addTextArea((text) => {
+    new import_obsidian33.Setting(advancedContentEl).setName(`Blocked commands (${platformLabel})`).setDesc(`Patterns to block on ${platformLabel} (one per line). Supports regex.`).addTextArea((text) => {
       const placeholder = isWindows4 ? "del /s /q\nrd /s /q\nRemove-Item -Recurse -Force" : "rm -rf\nchmod 777\nmkfs";
       text.setPlaceholder(placeholder).setValue(this.plugin.settings.blockedCommands[platformKey].join("\n")).onChange(async (value) => {
         this.plugin.settings.blockedCommands[platformKey] = value.split(/\r?\n/).map((entry) => entry.trim()).filter((entry) => entry.length > 0);
@@ -23470,7 +24258,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
       text.inputEl.cols = 40;
     });
     if (isWindows4) {
-      new import_obsidian31.Setting(advancedContentEl).setName("Blocked commands (Unix/Git Bash)").setDesc("Unix patterns also blocked on Windows because Git Bash can invoke them.").addTextArea((text) => {
+      new import_obsidian33.Setting(advancedContentEl).setName("Blocked commands (Unix/Git Bash)").setDesc("Unix patterns also blocked on Windows because Git Bash can invoke them.").addTextArea((text) => {
         text.setPlaceholder("rm -rf\nchmod 777\nmkfs").setValue(this.plugin.settings.blockedCommands.unix.join("\n")).onChange(async (value) => {
           this.plugin.settings.blockedCommands.unix = value.split(/\r?\n/).map((entry) => entry.trim()).filter((entry) => entry.length > 0);
           await this.plugin.saveSettings();
@@ -23479,7 +24267,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
         text.inputEl.cols = 40;
       });
     }
-    new import_obsidian31.Setting(advancedContentEl).setName("Allowed export paths").setDesc("Guidance given to the AI for exporting files outside the vault (one per line). Not enforced by the plugin \u2014 the CLI process can write anywhere it has OS permission to. Supports ~ for home directory.").addTextArea((text) => {
+    new import_obsidian33.Setting(advancedContentEl).setName("Allowed export paths").setDesc("Guidance given to the AI for exporting files outside the vault (one per line). Not enforced by the plugin \u2014 the CLI process can write anywhere it has OS permission to. Supports ~ for home directory.").addTextArea((text) => {
       const placeholder = process.platform === "win32" ? "~/Desktop\n~/Downloads\n%TEMP%" : "~/Desktop\n~/Downloads\n/tmp";
       text.setPlaceholder(placeholder).setValue(this.plugin.settings.allowedExportPaths.join("\n")).onChange(async (value) => {
         this.plugin.settings.allowedExportPaths = value.split(/\r?\n/).map((entry) => entry.trim()).filter((entry) => entry.length > 0);
@@ -23513,7 +24301,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
           this.display();
         });
       }
-      new import_obsidian31.Setting(advancedContentEl).setName("Clear all approved actions").setDesc("Remove all permanently approved actions").addButton(
+      new import_obsidian33.Setting(advancedContentEl).setName("Clear all approved actions").setDesc("Remove all permanently approved actions").addButton(
         (button) => button.setButtonText("Clear all").setWarning().onClick(async () => {
           this.plugin.settings.permissions = [];
           await this.plugin.saveSettings();
@@ -23521,18 +24309,18 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
         })
       );
     }
-    new import_obsidian31.Setting(advancedContentEl).setName("Authentication & Environment").setHeading();
+    new import_obsidian33.Setting(advancedContentEl).setName("Authentication & Environment").setHeading();
     advancedContentEl.createDiv({
       cls: "setting-item-description",
       text: `\uB300\uBD80\uBD84\uC758 \uD559\uC0DD\uC740 \uADF8\uB300\uB85C \uB450\uBA74 \uB429\uB2C8\uB2E4. ${getProviderDescriptor(this.plugin.settings.selectedProvider).label} \uB85C\uADF8\uC778\uC774 \uC774\uBBF8 \uB05D\uB0AC\uB2E4\uBA74 \uC190\uB308 \uD544\uC694\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4.`
     });
-    new import_obsidian31.Setting(advancedContentEl).setName("GitHub token").setDesc("\uC120\uD0DD \uC0AC\uD56D\uC785\uB2C8\uB2E4. \uC785\uB825\uD558\uBA74 Copilot \uC2E4\uD589 \uC2DC COPILOT_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN\uC73C\uB85C \uC804\uB2EC\uB429\uB2C8\uB2E4. \uD1A0\uD070\uC740 \uAE08\uACE0\uAC00 \uC544\uB2C8\uB77C \uC774 \uCEF4\uD4E8\uD130 \uC548\uC5D0\uB9CC \uC800\uC7A5\uB418\uBBC0\uB85C, \uAE08\uACE0\uB97C \uACF5\uC720\uD558\uAC70\uB098 \uD074\uB77C\uC6B0\uB4DC\uC5D0 \uC62C\uB824\uB3C4 \uD568\uAED8 \uAC00\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uB2E4\uB978 \uCEF4\uD4E8\uD130\uC5D0\uC11C\uB294 \uB2E4\uC2DC \uC785\uB825\uD574\uC57C \uD569\uB2C8\uB2E4.").addText(
+    new import_obsidian33.Setting(advancedContentEl).setName("GitHub token").setDesc("\uC120\uD0DD \uC0AC\uD56D\uC785\uB2C8\uB2E4. \uC785\uB825\uD558\uBA74 Copilot \uC2E4\uD589 \uC2DC COPILOT_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN\uC73C\uB85C \uC804\uB2EC\uB429\uB2C8\uB2E4. \uD1A0\uD070\uC740 \uAE08\uACE0\uAC00 \uC544\uB2C8\uB77C \uC774 \uCEF4\uD4E8\uD130 \uC548\uC5D0\uB9CC \uC800\uC7A5\uB418\uBBC0\uB85C, \uAE08\uACE0\uB97C \uACF5\uC720\uD558\uAC70\uB098 \uD074\uB77C\uC6B0\uB4DC\uC5D0 \uC62C\uB824\uB3C4 \uD568\uAED8 \uAC00\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uB2E4\uB978 \uCEF4\uD4E8\uD130\uC5D0\uC11C\uB294 \uB2E4\uC2DC \uC785\uB825\uD574\uC57C \uD569\uB2C8\uB2E4.").addText(
       (text) => text.setPlaceholder("github_pat_...").setValue(this.plugin.settings.githubToken).onChange(async (value) => {
         this.plugin.settings.githubToken = value.trim();
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian31.Setting(advancedContentEl).setName("Custom variables").setDesc("\uC120\uD0DD\uD55C provider\uC758 CLI\uC5D0 \uB118\uAE38 \uD658\uACBD \uBCC0\uC218\uC785\uB2C8\uB2E4 (KEY=VALUE, \uD55C \uC904\uC5D0 \uD558\uB098).").addTextArea((text) => {
+    new import_obsidian33.Setting(advancedContentEl).setName("Custom variables").setDesc("\uC120\uD0DD\uD55C provider\uC758 CLI\uC5D0 \uB118\uAE38 \uD658\uACBD \uBCC0\uC218\uC785\uB2C8\uB2E4 (KEY=VALUE, \uD55C \uC904\uC5D0 \uD558\uB098).").addTextArea((text) => {
       text.setPlaceholder("HTTPS_PROXY=http://proxy.school.ac.kr:8080\nLANG=ko_KR.UTF-8").setValue(this.plugin.settings.environmentVariables).onChange(async (value) => {
         await this.plugin.applyEnvironmentVariables(value);
       });
@@ -23542,24 +24330,24 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
     });
     const envSnippetsContainer = advancedContentEl.createDiv({ cls: "ocop-env-snippets-container" });
     new EnvSnippetManager(envSnippetsContainer, this.plugin);
-    new import_obsidian31.Setting(advancedContentEl).setName("\uBB38\uC81C \uAE30\uB85D").setHeading();
+    new import_obsidian33.Setting(advancedContentEl).setName("\uBB38\uC81C \uAE30\uB85D").setHeading();
     advancedContentEl.createDiv({
       cls: "setting-item-description",
       // The failures that matter most are on machines nobody here can reach, and
       // a student cannot be asked to open a terminal to retrieve them.
       text: `\uC624\uB958\uAC00 \uC0DD\uAE30\uBA74 \uC790\uB3D9\uC73C\uB85C \uBCF4\uAD00\uD568\uC758 ${ERROR_LOG_PATH} \uC5D0 \uAE30\uB85D\uB429\uB2C8\uB2E4. \uC778\uC99D \uD1A0\uD070 \uAC19\uC740 \uBE44\uBC00 \uAC12\uC740 \uAC00\uB824\uC11C \uC800\uC7A5\uD569\uB2C8\uB2E4.`
     });
-    new import_obsidian31.Setting(advancedContentEl).setName("\uCD5C\uADFC \uC624\uB958 \uBCF5\uC0AC").setDesc("\uBC84\uD2BC\uC744 \uB204\uB974\uBA74 \uCD5C\uADFC \uC624\uB958 \uAE30\uB85D\uC774 \uBCF5\uC0AC\uB429\uB2C8\uB2E4. \uADF8\uB300\uB85C \uC120\uC0DD\uB2D8\uAED8 \uBD99\uC5EC\uB123\uC5B4 \uC8FC\uC138\uC694.").addButton(
+    new import_obsidian33.Setting(advancedContentEl).setName("\uCD5C\uADFC \uC624\uB958 \uBCF5\uC0AC").setDesc("\uBC84\uD2BC\uC744 \uB204\uB974\uBA74 \uCD5C\uADFC \uC624\uB958 \uAE30\uB85D\uC774 \uBCF5\uC0AC\uB429\uB2C8\uB2E4. \uADF8\uB300\uB85C \uC120\uC0DD\uB2D8\uAED8 \uBD99\uC5EC\uB123\uC5B4 \uC8FC\uC138\uC694.").addButton(
       (button) => button.setButtonText("\uBCF5\uC0AC").onClick(async () => {
         await copyRecentErrors(this.plugin.storage.getAdapter(), this.plugin);
       })
     );
-    new import_obsidian31.Setting(advancedContentEl).setName("Advanced & Developer").setHeading();
+    new import_obsidian33.Setting(advancedContentEl).setName("Advanced & Developer").setHeading();
     advancedContentEl.createDiv({
       cls: "setting-item-description",
       text: "Only change these if you know why you need them. They are preserved here for power users and debugging."
     });
-    new import_obsidian31.Setting(advancedContentEl).setName("Custom system prompt").setDesc("\uC120\uD0DD\uD55C provider\uC758 \uAE30\uBCF8 \uD504\uB86C\uD504\uD2B8 \uB4A4\uC5D0 \uBD99\uB294 \uCD94\uAC00 \uC9C0\uC2DC\uC785\uB2C8\uB2E4.").addTextArea((text) => {
+    new import_obsidian33.Setting(advancedContentEl).setName("Custom system prompt").setDesc("\uC120\uD0DD\uD55C provider\uC758 \uAE30\uBCF8 \uD504\uB86C\uD504\uD2B8 \uB4A4\uC5D0 \uBD99\uB294 \uCD94\uAC00 \uC9C0\uC2DC\uC785\uB2C8\uB2E4.").addTextArea((text) => {
       text.setPlaceholder("Add custom instructions here...").setValue(this.plugin.settings.systemPrompt).onChange(async (value) => {
         this.plugin.settings.systemPrompt = value;
         await this.plugin.saveSettings();
@@ -23567,7 +24355,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
       text.inputEl.rows = 6;
       text.inputEl.cols = 50;
     });
-    new import_obsidian31.Setting(advancedContentEl).setName("Vim-style navigation mappings").setDesc('One mapping per line. Format: "map <key> <action>" (actions: scrollUp, scrollDown, focusInput).').addTextArea((text) => {
+    new import_obsidian33.Setting(advancedContentEl).setName("Vim-style navigation mappings").setDesc('One mapping per line. Format: "map <key> <action>" (actions: scrollUp, scrollDown, focusInput).').addTextArea((text) => {
       let pendingValue = buildNavMappingText(this.plugin.settings.keyboardNavigation);
       let saveTimeout = null;
       const commitValue = async (showError) => {
@@ -23578,7 +24366,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
         const result = parseNavMappings(pendingValue);
         if (!result.settings) {
           if (showError) {
-            new import_obsidian31.Notice(`Invalid navigation mappings: ${result.error}`);
+            new import_obsidian33.Notice(`Invalid navigation mappings: ${result.error}`);
             pendingValue = buildNavMappingText(this.plugin.settings.keyboardNavigation);
             text.setValue(pendingValue);
           }
@@ -23612,7 +24400,7 @@ var ObsidianCopilotSettingTab = class extends import_obsidian31.PluginSettingTab
 };
 
 // src/main.ts
-var ObsidianCopilotPlugin = class extends import_obsidian35.Plugin {
+var ObsidianCopilotPlugin = class extends import_obsidian37.Plugin {
   constructor() {
     super(...arguments);
     this.conversations = [];
@@ -23687,7 +24475,7 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
       if (next !== this.providerConnections) this.persistProviderConnections(next);
     };
     this.agentService.onPermissionNotice = (message) => {
-      new import_obsidian35.Notice(message);
+      new import_obsidian37.Notice(message);
     };
     void this.agentService.prewarmCapabilities();
     this.app.workspace.onLayoutReady(() => {
@@ -23695,7 +24483,7 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
       void this.ensureBundledSkills();
       void this.finishSecretMove();
     });
-    (0, import_obsidian35.addIcon)("obsidian-ai-tutor-icon", COPILOT_ICON_SVG);
+    (0, import_obsidian37.addIcon)("obsidian-ai-tutor-icon", COPILOT_ICON_SVG);
     this.registerView(
       VIEW_TYPE_OBSIDIAN_COPILOT,
       (leaf) => new ObsidianCopilotView(leaf, this)
@@ -23733,7 +24521,7 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
         const modal = new InlineEditModal(this.app, this, editContext, notePath);
         const result = await modal.openAndWait();
         if (result.decision === "accept" && result.editedText !== void 0) {
-          new import_obsidian35.Notice(editContext.mode === "cursor" ? "Inserted" : "Edit applied");
+          new import_obsidian37.Notice(editContext.mode === "cursor" ? "Inserted" : "Edit applied");
         }
       }
     });
@@ -23749,7 +24537,7 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
           if (chatView == null ? void 0 : chatView.fileContextManager) {
             const normalizedPath = activeFile.path.replace(/\\/g, "/");
             chatView.fileContextManager.attachFileFromCommand(normalizedPath);
-            new import_obsidian35.Notice(`Attached: ${activeFile.name}`);
+            new import_obsidian37.Notice(`Attached: ${activeFile.name}`);
           }
         }).catch((error) => {
           console.error("[ObsidianCopilot] Failed to activate view for file attach:", error);
@@ -23845,11 +24633,11 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
       });
       await this.storage.mergeBundledSkills(root, result.records);
       if (result.installed.some((name) => ["pdf", "xlsx", "docx", "pptx"].includes(name))) {
-        new import_obsidian35.Notice("\u2705 \uBB38\uC11C \uC2A4\uD0AC(PDF\xB7\uC5D1\uC140\xB7\uC6CC\uB4DC\xB7PPT)\uC744 \uC124\uCE58\uD588\uC2B5\uB2C8\uB2E4.");
+        new import_obsidian37.Notice("\u2705 \uBB38\uC11C \uC2A4\uD0AC(PDF\xB7\uC5D1\uC140\xB7\uC6CC\uB4DC\xB7PPT)\uC744 \uC124\uCE58\uD588\uC2B5\uB2C8\uB2E4.");
         (_c = this.onDocSkillsInstalled) == null ? void 0 : _c.call(this);
       }
       if (result.pending.length > 0 && source.failures() > 0 && this.docDownloadNoticeDue()) {
-        new import_obsidian35.Notice("\uBB38\uC11C \uC2A4\uD0AC\uC744 \uC544\uC9C1 \uB0B4\uB824\uBC1B\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC778\uD130\uB137\uC5D0 \uC5F0\uACB0\uB418\uBA74 \uB2E4\uC74C \uC2E4\uD589 \uB54C \uB2E4\uC2DC \uC2DC\uB3C4\uD569\uB2C8\uB2E4.");
+        new import_obsidian37.Notice("\uBB38\uC11C \uC2A4\uD0AC\uC744 \uC544\uC9C1 \uB0B4\uB824\uBC1B\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uC778\uD130\uB137\uC5D0 \uC5F0\uACB0\uB418\uBA74 \uB2E4\uC74C \uC2E4\uD589 \uB54C \uB2E4\uC2DC \uC2DC\uB3C4\uD569\uB2C8\uB2E4.");
       }
       this.bundledSkillProblems.set(root, result.errors);
       if (result.errors.length > 0) console.warn("[ObsidianCopilot] Bundled skills left as they were:", result.errors);
@@ -23917,12 +24705,13 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
         save: (state) => this.app.saveLocalStorage(RETRY_KEY, JSON.stringify(state))
       },
       fetchBytes: async (url) => {
-        const response = await (0, import_obsidian35.requestUrl)({ url, throw: false });
+        const response = await (0, import_obsidian37.requestUrl)({ url, throw: false });
         return response.status === 200 ? Buffer.from(response.arrayBuffer) : null;
       }
     });
   }
   async loadSettings() {
+    var _a;
     let legacyData = false;
     try {
       const raw = await this.loadData();
@@ -23941,6 +24730,7 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
     };
     const storedFolder = this.settings.learningRecordsFolder;
     this.settings.learningRecordsFolder = typeof storedFolder === "string" && normalizeVaultPath(storedFolder) ? normalizeVaultPath(storedFolder) : DEFAULT_LEARNING_RECORDS_FOLDER;
+    this.settings.questionBankFolder = (_a = normalizeQuestionBankFolder(this.settings.questionBankFolder)) != null ? _a : DEFAULT_QUESTION_BANK_FOLDER;
     const {
       readSecrets: readSecrets2,
       readTrust: readTrust2
@@ -24072,7 +24862,7 @@ ${(_a = error.stack) != null ? _a : ""}` : String(error)
     await this.saveSettings();
     if (envText !== this.runtimeEnvironmentVariables) {
       if (!this.hasNotifiedEnvChange) {
-        new import_obsidian35.Notice("Environment variables changed. Restart the plugin for changes to take effect.");
+        new import_obsidian37.Notice("Environment variables changed. Restart the plugin for changes to take effect.");
         this.hasNotifiedEnvChange = true;
       }
     } else {

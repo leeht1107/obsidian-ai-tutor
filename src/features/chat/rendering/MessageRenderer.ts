@@ -23,6 +23,7 @@ import {
 import { processFileLinks, registerFileLinkHandler } from '../../../utils/fileLink';
 import { markMentions } from '../../../utils/mentionDisplay';
 import { type EditReviewCardDeps, renderEditReviewCard } from '../../edit-review/EditReviewCard';
+import type { QuestionBankActions } from './QuestionBankActions';
 
 /** Render content function type for callbacks. */
 export type RenderContentFn = (el: HTMLElement, markdown: string) => Promise<void>;
@@ -69,7 +70,8 @@ export class MessageRenderer {
   constructor(
     app: App,
     component: Component,
-    messagesEl: HTMLElement
+    messagesEl: HTMLElement,
+    readonly questionActions?: QuestionBankActions,
   ) {
     this.app = app;
     this.component = component;
@@ -170,9 +172,11 @@ export class MessageRenderer {
 
     const newWelcomeEl = this.createWelcomeElement(getGreeting());
 
+    this.questionActions?.reset(messages);
     for (const msg of messages) {
       this.renderStoredMessage(msg);
     }
+    void this.questionActions?.refresh();
 
     this.ensureTodoPanelAtBottom(existingTodoPanel);
     this.scrollToBottom();
@@ -301,6 +305,7 @@ export class MessageRenderer {
       }
     }
 
+    this.questionActions?.attach(contentEl, msg);
     const quizQuestion = msg.quizQuestion ?? recoveredQuizQuestion;
     if (quizQuestion) {
       this.renderQuizAnswerActions(contentEl, quizQuestion);

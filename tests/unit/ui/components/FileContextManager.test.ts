@@ -338,6 +338,19 @@ describe('FileContextManager', () => {
     manager.destroy();
   });
 
+  it('does not enroll an opened bank note in a new chat or replace the current material', () => {
+    const path = '수업/복습/배열/문제.md';
+    const app = createMockApp({ activeFilePath: path });
+    const callbacks = { ...createMockCallbacks(), getQuestionBankFolder: () => '수업/복습' };
+    const manager = new FileContextManager(app, containerEl as any, inputEl, callbacks);
+    manager.autoAttachActiveFile();
+    expect(manager.getCurrentNotePath()).toBeNull();
+    manager.handleFileOpen(createMockTFile('수업/개념.md'));
+    manager.handleFileOpen(createMockTFile(path));
+    expect(manager.getCurrentNotePath()).toBe('수업/개념.md');
+    manager.destroy();
+  });
+
   it('auto-attaches active file unless excluded by tag', () => {
     const fileCacheByPath = new Map<string, any>([
       ['notes/private.md', { frontmatter: { tags: ['private'] } }],

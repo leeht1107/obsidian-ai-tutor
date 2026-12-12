@@ -12,6 +12,7 @@ import * as path from 'path';
 import { COPILOT_ICON_SVG } from './assets/icon';
 import { CopilotBridgeService } from './core/agent/CopilotBridgeService';
 import { deleteCachedImages } from './core/images/imageCache';
+import { DEFAULT_QUESTION_BANK_FOLDER, normalizeQuestionBankFolder } from './core/learning/questionBank/folder';
 import {
   type CompletedLearningSnapshot,
   DEFAULT_LEARNING_RECORDS_FOLDER,
@@ -426,6 +427,8 @@ export default class ObsidianCopilotPlugin extends Plugin {
     this.settings.learningRecordsFolder = typeof storedFolder === 'string' && normalizeVaultPath(storedFolder)
       ? normalizeVaultPath(storedFolder) as string
       : DEFAULT_LEARNING_RECORDS_FOLDER;
+    this.settings.questionBankFolder = normalizeQuestionBankFolder(this.settings.questionBankFolder)
+      ?? DEFAULT_QUESTION_BANK_FOLDER;
 
     // Credentials and trust state must not stay in the shareable vault settings
     // file. Device-local storage is authoritative; from here on these fields

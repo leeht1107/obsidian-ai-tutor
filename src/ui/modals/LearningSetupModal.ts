@@ -18,6 +18,7 @@ import {
   summarizeSelectedNotes,
   withPreparationGuidance,
 } from '../../core/learning';
+import { DEFAULT_QUESTION_BANK_FOLDER, isQuestionBankPath } from '../../core/learning/questionBank';
 import {
   buildRecordContext,
   canContinueRecord,
@@ -36,6 +37,7 @@ import {
   sortByRelevance,
   totalRecordBytes,
 } from '../../core/learning/records';
+import { QuestionBankPanel } from '../components/QuestionBankPanel';
 
 const EMPTY_NOTE_READ_CONCURRENCY = 16;
 /** Preview bounds: what is drawn is capped, what is dispatched is not. */
@@ -116,6 +118,7 @@ export class LearningSetupModal extends Modal {
   /** Notes found empty at Start; they count as no evidence. */
   private emptyNotePaths = new Set<string>();
   private starting = false;
+  private practicing = false;
   private records: LearningRecordSummary[] = [];
   private selectedRecordPaths = new Set<string>();
   private startSource: StartingSource = 'materials';
@@ -132,6 +135,7 @@ export class LearningSetupModal extends Modal {
     initialMode: LearningSetupMode,
     initialFocusText = '',
     private readonly recordSource: { fs: RecordFs; folder: string } | null = null,
+    private readonly questionBankFolder = DEFAULT_QUESTION_BANK_FOLDER,
   ) {
     super(app);
     this.mode = initialMode;
@@ -161,6 +165,8 @@ export class LearningSetupModal extends Modal {
   }
 
   private renderContent() {
+    // A late learning-record scan must not replace the local practice screen.
+    if (this.practicing) return;
     this.contentEl.empty();
     if (this.pendingStart) {
       this.renderStartPreview(this.pendingStart.result, this.pendingStart.bodies, this.pendingStart.excerpts);
@@ -173,6 +179,20 @@ export class LearningSetupModal extends Modal {
     });
     this.addModeTab(tabsEl, 'quiz', '퀴즈');
     this.addModeTab(tabsEl, 'socratic', '소크라테스식 대화');
+
+    if (this.mode === 'quiz') {
+      const bank = this.contentEl.createEl('button', {
+        cls: 'ocop-bank-entry', text: '★ 즐겨찾기에서 다시 풀기',
+        attr: { type: 'button', 'aria-label': '즐겨찾기에서 다시 풀기' },
+      });
+      bank.addEventListener('click', () => {
+        if (this.starting) return;
+        this.practicing = true;
+        this.contentEl.empty();
+        const panel = this.contentEl.createDiv({ cls: 'ocop-bank' });
+        void new QuestionBankPanel(this.app, panel, this.questionBankFolder, () => this.finish(null)).load();
+      });
+    }
 
     const introEl = this.contentEl.createDiv({ cls: 'ocop-learning-setup-intro' });
     introEl.createEl('p', {
@@ -187,14 +207,16 @@ export class LearningSetupModal extends Modal {
       ? allNotes.filter((notePath) => notePath === subjectRoot || notePath.startsWith(`${subjectRoot}/`))
       : allNotes;
     const candidateNotes = this.useFullVault ? allNotes : scopedNotes;
-    const allFolders = Array.from(new Set(candidateNotes
+    // A bank note can be picked explicitly, but never as a default or part of a folder.
+    const folderNotes = this.excludeBank(candidateNotes);
+    const allFolders = Array.from(new Set(folderNotes
       .map((notePath) => notePath.includes('/') ? notePath.split('/').slice(0, -1).join('/') : '')
       .filter(Boolean))).sort();
 
     if (this.selectedNotePaths.size === 0 && this.activeFilePath) {
       this.selectedNotePaths.add(this.activeFilePath);
-    } else if (this.selectedNotePaths.size === 0 && candidateNotes.length > 0) {
-      this.selectedNotePaths.add(candidateNotes[0]);
+    } else if (this.selectedNotePaths.size === 0 && folderNotes.length > 0) {
+      this.selectedNotePaths.add(folderNotes[0]);
     }
     if (this.selectedFolderPaths.size === 0 && allFolders.length > 0) {
       this.selectedFolderPaths.add(allFolders[0]);
@@ -272,7 +294,7 @@ export class LearningSetupModal extends Modal {
           });
           folderItem.createSpan({ text: folderPath });
         }
-        const folderNoteCount = candidateNotes.filter((notePath) =>
+        const folderNoteCount = folderNotes.filter((notePath) =>
           Array.from(this.selectedFolderPaths).some((folderPath) => notePath.startsWith(`${folderPath}/`) || notePath === folderPath)
         ).length;
         detailsEl.createDiv({
@@ -813,6 +835,10 @@ export class LearningSetupModal extends Modal {
     };
   }
 
+  private excludeBank(paths: string[]): string[] {
+    return paths.filter(path => !isQuestionBankPath(path, this.questionBankFolder));
+  }
+
   private buildScope(): { sourceInstruction: string; displayScope: string; hasSourceNotes: boolean; paths: string[] } {
     let candidates: string[];
     let displayScope: string;
@@ -825,7 +851,8 @@ export class LearningSetupModal extends Modal {
       displayScope = '';
     } else {
       const selectedFolders = Array.from(this.selectedFolderPaths);
-      candidates = getFolderNotePaths(this.app.vault.getMarkdownFiles().map((file) => file.path), selectedFolders);
+      const paths = this.app.vault.getMarkdownFiles().map(file => file.path);
+      candidates = this.excludeBank(getFolderNotePaths(paths, selectedFolders));
       displayScope = selectedFolders.length === 1
         ? `폴더 · ${summarizeFolder(selectedFolders[0])}`
         : `폴더 ${selectedFolders.length}개`;

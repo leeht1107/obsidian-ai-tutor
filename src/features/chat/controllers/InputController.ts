@@ -20,6 +20,7 @@ import {
   type QuizQuestionStyle,
   shouldEnableQuizWebSearch,
 } from '../../../core/learning';
+import { DEFAULT_QUESTION_BANK_FOLDER, isQuestionBankPath } from '../../../core/learning/questionBank';
 import {
   buildQuizSnapshot,
   buildSocraticSnapshot,
@@ -521,31 +522,16 @@ export class InputController {
       return;
     }
 
-    if (!options?.skipLearningCommand
-      && (mentionedLearningCommand?.mode === 'quiz' || content === '/quiz' || content.startsWith('/quiz '))) {
-      const quizFocusText = mentionedLearningCommand ? '' : content === '/quiz' ? '' : content.slice('/quiz'.length).trim();
-      const quizModal = new LearningSetupModal(plugin.app, mentionedLearningCommand?.notePath ?? fileContextManager?.getCurrentNotePath() ?? null, 'quiz', quizFocusText, this.recordSource());
-      const learningResult = await quizModal.openAndWait();
-      if (!learningResult || !this.stillInConversation(conversationIdAtSend)) {
-        return;
-      }
-
-      if (shouldUseInput) {
-        inputEl.value = '';
-      }
-
-      await this.sendLearningSetupResult(learningResult, {
-        promptPrefix: options?.promptPrefix,
-        editorContextOverride: options?.editorContextOverride,
-      }, conversationIdAtSend);
-      return;
-    }
-
-    if (!options?.skipLearningCommand
-      && (mentionedLearningCommand?.mode === 'socratic' || content === '/socratic' || content.startsWith('/socratic '))) {
-      const socraticFocusText = mentionedLearningCommand ? '' : content === '/socratic' ? '' : content.slice('/socratic'.length).trim();
-      const socraticModal = new LearningSetupModal(plugin.app, mentionedLearningCommand?.notePath ?? fileContextManager?.getCurrentNotePath() ?? null, 'socratic', socraticFocusText, this.recordSource());
-      const learningResult = await socraticModal.openAndWait();
+    const bankFolder = plugin.settings.questionBankFolder ?? DEFAULT_QUESTION_BANK_FOLDER;
+    if (isLearningCommand) {
+      const mode = mentionedLearningCommand?.mode ?? (content.startsWith('/quiz') ? 'quiz' : 'socratic');
+      const focus = mentionedLearningCommand ? '' : content.slice(mode.length + 1).trim();
+      const current = fileContextManager?.getCurrentNotePath();
+      const automatic = current && !isQuestionBankPath(current, bankFolder) ? current : null;
+      const modal = new LearningSetupModal(
+        plugin.app, mentionedLearningCommand?.notePath ?? automatic, mode, focus, this.recordSource(), bankFolder,
+      );
+      const learningResult = await modal.openAndWait();
       if (!learningResult || !this.stillInConversation(conversationIdAtSend)) {
         return;
       }
@@ -698,6 +684,7 @@ export class InputController {
     // A Quiz review and a saved-record start read only their own source, never the open note.
     const isolatedLearning = Boolean(state.socraticSession?.quizReview || state.socraticSession?.recordEntry);
     const shouldSendCurrentNote = !isolatedLearning
+      && !(learningRequest && currentNotePath && isQuestionBankPath(currentNotePath, bankFolder))
       && (fileContextManager?.shouldSendCurrentNote(currentNotePath) ?? false);
     const rawCurrentNoteScope = this.shouldUseCurrentNoteOnlyScope(content);
     // Agent mode on a note: the CLI runs read-only and proposes a revised note; the student
@@ -813,7 +800,7 @@ export class InputController {
     let currentNoteForMessage: string | undefined;
 
     // Prepend editor context if available
-    if (editorContext) {
+    if (editorContext && !(learningRequest && isQuestionBankPath(editorContext.notePath, bankFolder))) {
       promptToSend = prependEditorContext(promptToSend, editorContext);
     }
 
@@ -996,8 +983,9 @@ ${promptToSend}`;
         state.activeSubagents.clear();
 
         let snapshotCandidate: CompletedLearningSnapshot | null = null;
-        const finishedQuiz = streamOutcome === 'completed' && Boolean(state.quizSession && !quizSessionInit
-          && !options?.quizHintRequest && state.quizSession.currentQuestion >= state.quizSession.totalQuestions);
+        const gradedSession = streamOutcome === 'completed' && !quizSessionInit && !options?.quizHintRequest
+          ? state.quizSession : null;
+        const finishedQuiz = gradedSession && gradedSession.currentQuestion >= gradedSession.totalQuestions;
         if (finishedQuiz && state.quizSession) {
           assistantMsg.quizReviewAvailable = true;
           assistantMsg.quizReviewSourceInstruction = state.quizSession.sourceInstruction;
@@ -1057,6 +1045,10 @@ ${promptToSend}`;
         await conversationController.save(true);
         // Only an acknowledged write exposes a restart-safe draft; a failure leaves plain chat.
         if (snapshotCandidate) await this.attachCompletedSnapshot(assistantMsg, snapshotCandidate, contentEl);
+        if (gradedSession && contentEl && renderer.questionActions) {
+          renderer.questionActions.attach(contentEl, assistantMsg, gradedSession);
+          void renderer.questionActions.refresh();
+        }
         cleanupSettled = true;
       } finally {
         this.finalizingTurn = false;

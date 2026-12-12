@@ -5,9 +5,12 @@
 import { Notice, TFile } from 'obsidian';
 
 import { normalizeQuizMarkdown, parseQuizQuestionMeta, parseSocraticMeta } from '@/core/learning';
+import { questionBank } from '@/core/learning/questionBank';
 import { sha256 } from '@/core/learning/records';
 import type { ChatMessage } from '@/core/types';
 import { InputController, type InputControllerDeps } from '@/features/chat/controllers/InputController';
+import { dispatchLearningSetup } from '@/features/chat/ObsidianCopilotView';
+import { QuestionBankActions } from '@/features/chat/rendering/QuestionBankActions';
 import { ChatState } from '@/features/chat/state/ChatState';
 import { LearningSetupModal } from '@/ui/modals/LearningSetupModal';
 
@@ -170,6 +173,62 @@ async function runQuiz(h: Harness, final: string): Promise<void> {
 beforeEach(() => {
   jest.clearAllMocks();
   (Notice as any).messages = [];
+});
+
+describe('question bank in live chat', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('opens setup with the configured bank offline and leaves the existing chat alone on a local finish', async () => {
+    const h = harness();
+    h.deps.plugin.settings.questionBankFolder = '통계/문제';
+    (h.deps.plugin as any).agentService = undefined;
+    const open = jest.spyOn(LearningSetupModal.prototype, 'openAndWait').mockResolvedValue(null);
+    await dispatchLearningSetup(h.controller, 'quiz');
+    expect(open.mock.contexts[0]).toMatchObject({ mode: 'quiz', questionBankFolder: '통계/문제' });
+    expect(h.state.messages).toEqual([]);
+    expect(h.state.quizSession).toBeNull();
+    expect(h.createNew).not.toHaveBeenCalled();
+    expect(h.deps.conversationController.save).not.toHaveBeenCalled();
+  });
+
+  it('offers only completed grades with their original numbers, including the last answer', async () => {
+    const h = harness();
+    const bank = questionBank(h.deps.plugin.app);
+    const list = jest.spyOn(bank, 'list').mockResolvedValue({ items: [], invalidPaths: [] });
+    const createEl = jest.fn(() => ({ addEventListener: jest.fn() }));
+    const content = { createDiv: () => ({ empty: jest.fn(), createEl }) };
+    Object.assign(h.deps.renderer, {
+      addMessage: jest.fn(() => ({ querySelector: () => content })),
+      questionActions: new QuestionBankActions(h.deps.plugin.app, h.state, () => h.deps.plugin.settings.questionBankFolder),
+    });
+    h.replies.push(QUESTION(1, 2), '힌트입니다.', '### 정답 확인\n정답 A\n\n' + QUESTION(2, 2), '### 정답 확인\n정답 B');
+    await h.controller.sendMessage({ content: 'quiz prompt', quizSessionInit: quizInit() });
+    await h.controller.sendMessage({ content: '힌트 주세요', quizHintRequest: true });
+    expect(list).not.toHaveBeenCalled();
+    await h.controller.sendMessage({ content: 'B' });
+    expect(list).toHaveBeenCalledWith('AI Tutor/문제은행');
+    expect(createEl).toHaveBeenCalledWith('button', expect.objectContaining({ text: '☆ 1번 문제 즐겨찾기' }));
+    expect(h.state.quizSession?.currentQuestion).toBe(2);
+    await h.controller.sendMessage({ content: 'A' });
+    expect(createEl).toHaveBeenCalledWith('button', expect.objectContaining({ text: '☆ 2번 문제 즐겨찾기' }));
+    expect(h.state.quizSession).toBeNull();
+  });
+
+  it('does not silently add a bank editor selection to a materials quiz', async () => {
+    const h = harness();
+    const path = 'AI Tutor/문제은행/수업/퀴즈.md';
+    const context = h.deps.getFileContextManager()!;
+    jest.mocked(context.getCurrentNotePath).mockReturnValue(path);
+    h.deps.getFileContextManager = () => context;
+    jest.mocked(h.deps.selectionController.getContext).mockReturnValue({
+      notePath: path, mode: 'selection', selectedText: '이전 답안 전체',
+    });
+    h.replies.push(QUESTION(1, 2));
+    await h.controller.sendMessage({ content: 'quiz prompt', quizSessionInit: quizInit() });
+    expect(h.prompts[0]).toContain('quiz prompt');
+    expect(h.prompts[0]).not.toContain('이전 답안 전체');
+    expect(h.prompts[0]).not.toContain(path);
+  });
 });
 
 describe('completed Quiz', () => {

@@ -15,6 +15,18 @@ function createModal(mode: 'quiz' | 'socratic', focusText = '') {
 describe('LearningSetupModal', () => {
   afterEach(() => jest.restoreAllMocks());
 
+  it.each(['quiz', 'socratic'] as const)('keeps the configured bank out of bulk %s sources', (mode) => {
+    const files = ['수업/개념.md', '수업/복습/배열/문제.md', '수업/복습자료/강의.md'];
+    const app = { vault: { getMarkdownFiles: () => files.map(path => ({ path })) } } as unknown as App;
+    const modal = new LearningSetupModal(app, null, mode, '', null, '수업/복습');
+    (modal as any).learningScope = 'folder';
+    (modal as any).selectedFolderPaths = new Set(['수업']);
+
+    const result = (modal as any).buildResult();
+    expect(result.sourcePaths).toEqual(['수업/개념.md', '수업/복습자료/강의.md']);
+    expect(result.prompt).not.toContain('문제.md');
+  });
+
   it('opens on the requested quiz tab and returns a material-based quiz by default', () => {
     const modal = createModal('quiz');
     const result = (modal as any).buildResult();

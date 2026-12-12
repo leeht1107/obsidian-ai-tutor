@@ -38,7 +38,7 @@ const CODE_FENCE = /^(?:\s*(?:(?:>\s*)+|(?:[-*+]|\d+[.)])\s+)\s*| {0,3})(`{3,}|~
  * it is the same character, at least as long as the opener, and alone on its line, because
  * only an OPENING fence may carry an info string (CommonMark).
  */
-function fencedLineMask(lines: string[]): boolean[] {
+export function fencedLineMask(lines: string[]): boolean[] {
   let openFence: string | null = null;
   return lines.map((line) => {
     const fence = CODE_FENCE.exec(line);
@@ -112,7 +112,7 @@ const GLUED_QUIZ_HEADER = /(\S)[ \t]*(##\s*\d+\s*\/\s*\d+번 문제)[ \t]*$/;
  * turn into a live question. Idempotent: once the header starts its own line there is
  * no preceding non-space character left to match.
  */
-function restoreQuizHeaderBoundaries(content: string): string {
+export function restoreQuizHeaderBoundaries(content: string): string {
   const lines = content.split('\n');
   const fenced = fencedLineMask(lines);
   // A line behind a container prefix is never rewritten either. A real glued header is plain

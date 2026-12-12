@@ -3,6 +3,7 @@ import type { App } from 'obsidian';
 import { Notice, PluginSettingTab, setIcon,Setting } from 'obsidian';
 import * as os from 'os';
 
+import { DEFAULT_QUESTION_BANK_FOLDER, normalizeQuestionBankFolder } from '../../core/learning/questionBank/folder';
 import { DEFAULT_LEARNING_RECORDS_FOLDER, normalizeVaultPath } from '../../core/learning/records';
 import { defaultModelSource, getConfiguredProviderCliPath, getProviderDescriptor, getStaticProviderModels, type ProviderId, type ProviderModelOption, PROVIDERS, storeDefaultModel } from '../../core/providers/providerRegistry';
 import { findLibreOffice } from '../../core/setup/libreOffice';
@@ -693,6 +694,26 @@ export class ObsidianCopilotSettingTab extends PluginSettingTab {
             }
             text.inputEl.removeAttribute('aria-invalid');
             this.plugin.settings.learningRecordsFolder = folder;
+            await this.plugin.saveSettings();
+          });
+        text.inputEl.addClass('ocop-settings-media-input');
+      });
+
+    new Setting(chatContentEl)
+      .setName('문제은행 저장 위치')
+      .setDesc('보관함에서 보이는 폴더를 입력하세요. 처음 문제를 저장할 때 폴더를 만듭니다. 위치를 바꿔도 기존 문제는 옮기지 않습니다.')
+      .addText((text) => {
+        text
+          .setPlaceholder(DEFAULT_QUESTION_BANK_FOLDER)
+          .setValue(this.plugin.settings.questionBankFolder ?? DEFAULT_QUESTION_BANK_FOLDER)
+          .onChange(async (value) => {
+            const folder = normalizeQuestionBankFolder(value);
+            if (!folder) {
+              text.inputEl.setAttribute('aria-invalid', 'true');
+              return;
+            }
+            text.inputEl.removeAttribute('aria-invalid');
+            this.plugin.settings.questionBankFolder = folder;
             await this.plugin.saveSettings();
           });
         text.inputEl.addClass('ocop-settings-media-input');

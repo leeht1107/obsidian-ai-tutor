@@ -2,6 +2,7 @@
  * Settings type definitions.
  */
 
+import { DEFAULT_QUESTION_BANK_FOLDER } from '../learning/questionBank/folder';
 import { type CopilotModel, DEFAULT_MODEL, type ThinkingBudget } from './models';
 
 export type SelectedProvider = 'copilot' | 'claude' | 'codex' | 'agy';
@@ -155,6 +156,7 @@ export interface ObsidianCopilotSettings {
   mediaFolder: string;
   /** Vault-relative folder where saved learning records are created (each save still needs consent). */
   learningRecordsFolder: string;
+  questionBankFolder: string;
   environmentVariables: string;
   envSnippets: EnvSnippet[];
   systemPrompt: string;
@@ -188,6 +190,7 @@ export const DEFAULT_SETTINGS: ObsidianCopilotSettings = {
   excludedTags: [],
   mediaFolder: '',
   learningRecordsFolder: '.ai-tutor/learning-records',
+  questionBankFolder: DEFAULT_QUESTION_BANK_FOLDER,
   environmentVariables: '',
   envSnippets: [],
   systemPrompt: '',

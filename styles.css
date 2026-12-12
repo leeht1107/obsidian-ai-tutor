@@ -5166,6 +5166,90 @@ code .ocop-file-link:hover {
   font-size: var(--font-ui-smaller);
 }
 
+/* Graded questions and local practice */
+.ocop-bank-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 32px;
+  margin: 8px 0;
+}
+
+.ocop-bank-actions button[aria-pressed="true"],
+.ocop-bank-entry {
+  font-weight: 600;
+  color: var(--text-accent);
+}
+
+.ocop-bank-entry,
+.ocop-bank-search,
+.ocop-bank-answer textarea {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.ocop-bank-list {
+  max-height: 40vh;
+  gap: 10px;
+}
+
+.ocop-bank-list strong {
+  display: block;
+  margin: 4px 6px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  overflow-wrap: anywhere;
+}
+
+.ocop-bank .ocop-quiz-note-item {
+  flex-wrap: wrap;
+}
+
+.ocop-bank label {
+  display: flex;
+  flex: 1 1 12em;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.ocop-bank label input,
+.ocop-bank .ocop-quiz-note-item button {
+  flex-shrink: 0;
+}
+
+.ocop-bank-answer fieldset {
+  min-width: 0;
+  margin: 0 0 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+}
+
+.ocop-bank label span,
+.ocop-bank .ocop-bank-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.ocop-bank .ocop-bank-text {
+  padding: 12px;
+  margin: 6px 0 14px;
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  border-radius: 6px;
+  line-height: 1.6;
+}
+
+.ocop-bank :focus-visible,
+.ocop-bank-actions button:focus-visible,
+.ocop-bank-entry:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
 /* Socratic setup: course materials and past records read as one context region */
 .ocop-learning-context {
   margin: 8px 0;
