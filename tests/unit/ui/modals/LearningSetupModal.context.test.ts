@@ -627,6 +627,54 @@ describe('local favorites in Quiz setup', () => {
     return { root, modal, button, inputs, check, result, items, list, save, toggle, openFile };
   }
 
+  it('renders the Week 12 question and feedback without exposing the previous answer or loading embeds', async () => {
+    const { root, button, inputs, check, items } = await setup();
+    const title = '연락할 57명 중 11명이 이탈했다면 재현율은?';
+    const note = items[2];
+    note.question = '#### ' + title + '\n\n실제 이탈자 **20명** 중 `11명`이 명단에 들었다.';
+    note.answer = '11 ÷ 57 = 19.3%';
+    note.feedback = '### 정답 확인\n- 정오: 오답\n- 해설: 재현율은 **55%**다.\n\n![[다른 노트]] ![이미지](https://example.org/a.png)';
+    const original = JSON.stringify(note);
+    check(inputs('checkbox')[2]);
+    button('1문제 다시 풀기').fire('click');
+    await flush();
+    const texts = (tag: string) => root.all().filter(el => el.tag === tag).map(el => el.fullText.trim());
+    expect(texts('h4')).toContain(title);
+    expect(texts('strong')).toContain('20명');
+    expect(texts('code')).toContain('11명');
+    expect(root.fullText).not.toMatch(/####|\*\*|19\.3%|55%|정답 확인/);
+
+    const input = root.all().find(el => el.tag === 'textarea')!;
+    input.value = '11 ÷ 20';
+    input.fire('input');
+    expect(root.fullText).not.toContain('정답 확인');
+    button('비교').fire('click');
+    expect(texts('h3')).toContain('정답 확인');
+    expect(texts('li')).toHaveLength(2);
+    expect(texts('strong')).toContain('55%');
+    expect(root.fullText).toContain('19.3%');
+    expect(root.fullText).not.toMatch(/###|\*\*|- 해설/);
+    expect(root.fullText).toContain('다른 노트');
+    expect(root.fullText).toContain('이미지');
+    expect(root.fullText).not.toMatch(/!\[|example\.org/);
+    expect(root.all().some(el => ['img', 'iframe', 'a'].includes(el.tag))).toBe(false);
+    expect(JSON.stringify(note)).toBe(original);
+  });
+
+  it('keeps code literal inside fences and inline choices while formatting the surrounding text', async () => {
+    const { root, button, inputs, check, items } = await setup();
+    const code = '# 실제 이탈자\nif count:\n    print("**recall**")';
+    items[0].question = '#### 다음 코드의 출력은?\n\n```python\n' + code + '\n```';
+    items[0].meta.options[0].text = '`**recall**`';
+    check(inputs('checkbox')[0]);
+    button('1문제 다시 풀기').fire('click');
+    await flush();
+    const codes = root.all().filter(el => el.tag === 'code').map(el => el.text);
+    expect(codes).toEqual([code, '**recall**']);
+    expect(root.fullText).not.toContain('`');
+    expect(inputs('radio')).toHaveLength(2);
+  });
+
   it('searches titles across folders and compares single, multiple and written answers locally', async () => {
     const { root, modal, button, inputs, check, result, items, list, save, toggle } = await setup();
     const original = JSON.stringify(items);

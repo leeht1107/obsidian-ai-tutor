@@ -2,6 +2,7 @@ import type { App } from 'obsidian';
 import { Notice, TFile } from 'obsidian';
 
 import { type BankItem, questionBank } from '../../core/learning/questionBank';
+import { renderQuizInline, renderQuizMarkdown } from './quizMarkdown';
 
 /** Open only an existing file. A stale link must never create an empty note. */
 export async function openBankNote(app: App, path: string): Promise<boolean> {
@@ -155,8 +156,7 @@ export class QuestionBankPanel {
     const item = queue[index];
     root.empty();
     const heading = root.createEl('h3', { text: `다시 풀기 · ${index + 1} / ${queue.length}`, attr: { tabindex: '-1' } });
-    // Text nodes preserve code and whitespace without resolving note embeds or loading remote media.
-    root.createEl('pre', { cls: 'ocop-bank-text', text: item.question });
+    renderQuizMarkdown(root, item.question);
     const answer = root.createDiv({ cls: 'ocop-bank-answer' });
     const buttons = root.createDiv({ cls: 'ocop-setup-modal-buttons' });
     buttons.createEl('button', { text: '목록으로' }).addEventListener('click', () => void this.load());
@@ -182,7 +182,7 @@ export class QuestionBankPanel {
         const input = label.createEl('input', {
           attr: { type: item.meta.multiSelect ? 'checkbox' : 'radio', name: 'ocop-bank-option', value: option.label },
         });
-        label.createSpan({ text: `${option.label}. ${option.text}` });
+        renderQuizInline(label.createSpan({ text: `${option.label}. ` }), option.text);
         input.addEventListener('change', () => update(options.filter(el => el.checked).map(el => el.value).join(', ')));
         return input;
       });
@@ -192,10 +192,13 @@ export class QuestionBankPanel {
       compare.remove();
       if (choices) choices.disabled = true;
       else answer.empty();
-      for (const [title, text] of [['이번 답안', response], ['이전 답안', item.answer], ['이전 피드백', item.feedback]]) {
+      // Keep both student submissions verbatim, including indentation and Markdown exercises.
+      for (const [title, text] of [['이번 답안', response], ['이전 답안', item.answer]]) {
         answer.createEl('strong', { text: title });
-        answer.createEl('pre', { cls: 'ocop-bank-text', text });
+        answer.createDiv({ cls: 'ocop-bank-text', text });
       }
+      answer.createEl('strong', { text: '이전 피드백' });
+      renderQuizMarkdown(answer, item.feedback);
       const last = index + 1 === queue.length;
       buttons.createEl('button', { cls: 'mod-cta', text: last ? '완료' : '다음 문제' })
         .addEventListener('click', () => last ? this.close() : this.practice(queue, index + 1));

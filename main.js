@@ -15387,6 +15387,68 @@ All output must be in Korean.`;
 
 // src/ui/components/QuestionBankPanel.ts
 var import_obsidian13 = require("obsidian");
+
+// src/ui/components/quizMarkdown.ts
+var emphasis = {
+  "**": "strong",
+  "__": "strong",
+  "*": "em",
+  "~~": "del"
+};
+function appendProse(parent, text) {
+  if (!text) return;
+  const labels = text.replace(/!?\[\[([^[\]|\n]+)(?:\|([^[\]\n]+))?\]\]/g, (_, name, alias) => alias || name).replace(/!?\[([^[\]\n]*)\]\([^()\n]*\)/g, "$1");
+  parent.createSpan({ text: labels });
+}
+function renderQuizInline(parent, text) {
+  const tokens = /`([^`\n]+)`|(\*\*|__|~~|\*)(\S(?:[^\n]*?\S)?)\2/g;
+  let start = 0;
+  for (const match of text.matchAll(tokens)) {
+    const index = match.index;
+    appendProse(parent, text.slice(start, index));
+    const [, code, marker, content] = match;
+    if (code !== void 0) parent.createEl("code", { text: code });
+    else appendProse(parent.createEl(emphasis[marker]), content);
+    start = index + match[0].length;
+  }
+  appendProse(parent, text.slice(start));
+}
+function renderQuizMarkdown(parent, markdown) {
+  const body = parent.createDiv({ cls: "ocop-bank-text ocop-bank-markdown" });
+  const lines = markdown.split(/\r?\n/);
+  let list;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const bullet = /^ {0,3}([-+*]|\d+[.)])\s+(.+)$/.exec(line);
+    if (bullet) {
+      const type = bullet[1].length === 1 ? "ul" : "ol";
+      if ((list == null ? void 0 : list.type) !== type) list = { type, el: body.createEl(type) };
+      renderQuizInline(list.el.createEl("li"), bullet[2]);
+      continue;
+    }
+    list = void 0;
+    if (!line.trim()) continue;
+    const fence = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      const start = i + 1;
+      for (i = start; i < lines.length; i++) {
+        const end = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(lines[i]);
+        if (end == null ? void 0 : end[1].startsWith(fence[1])) break;
+      }
+      body.createEl("pre").createEl("code", { text: lines.slice(start, i).join("\n") });
+      continue;
+    }
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line);
+    if (heading) {
+      const levels = ["h1", "h2", "h3", "h4", "h5", "h6"];
+      renderQuizInline(body.createEl(levels[heading[1].length - 1]), heading[2]);
+    } else {
+      renderQuizInline(body.createEl("p"), line);
+    }
+  }
+}
+
+// src/ui/components/QuestionBankPanel.ts
 async function openBankNote(app, path21) {
   const file = app.vault.getAbstractFileByPath(path21);
   if (!(file instanceof import_obsidian13.TFile)) {
@@ -15532,7 +15594,7 @@ var QuestionBankPanel = class {
     const item = queue[index];
     root.empty();
     const heading = root.createEl("h3", { text: `\uB2E4\uC2DC \uD480\uAE30 \xB7 ${index + 1} / ${queue.length}`, attr: { tabindex: "-1" } });
-    root.createEl("pre", { cls: "ocop-bank-text", text: item.question });
+    renderQuizMarkdown(root, item.question);
     const answer = root.createDiv({ cls: "ocop-bank-answer" });
     const buttons = root.createDiv({ cls: "ocop-setup-modal-buttons" });
     buttons.createEl("button", { text: "\uBAA9\uB85D\uC73C\uB85C" }).addEventListener("click", () => void this.load());
@@ -15558,7 +15620,7 @@ var QuestionBankPanel = class {
         const input = label.createEl("input", {
           attr: { type: item.meta.multiSelect ? "checkbox" : "radio", name: "ocop-bank-option", value: option.label }
         });
-        label.createSpan({ text: `${option.label}. ${option.text}` });
+        renderQuizInline(label.createSpan({ text: `${option.label}. ` }), option.text);
         input.addEventListener("change", () => update(options.filter((el) => el.checked).map((el) => el.value).join(", ")));
         return input;
       });
@@ -15568,10 +15630,12 @@ var QuestionBankPanel = class {
       compare.remove();
       if (choices) choices.disabled = true;
       else answer.empty();
-      for (const [title, text] of [["\uC774\uBC88 \uB2F5\uC548", response], ["\uC774\uC804 \uB2F5\uC548", item.answer], ["\uC774\uC804 \uD53C\uB4DC\uBC31", item.feedback]]) {
+      for (const [title, text] of [["\uC774\uBC88 \uB2F5\uC548", response], ["\uC774\uC804 \uB2F5\uC548", item.answer]]) {
         answer.createEl("strong", { text: title });
-        answer.createEl("pre", { cls: "ocop-bank-text", text });
+        answer.createDiv({ cls: "ocop-bank-text", text });
       }
+      answer.createEl("strong", { text: "\uC774\uC804 \uD53C\uB4DC\uBC31" });
+      renderQuizMarkdown(answer, item.feedback);
       const last = index + 1 === queue.length;
       buttons.createEl("button", { cls: "mod-cta", text: last ? "\uC644\uB8CC" : "\uB2E4\uC74C \uBB38\uC81C" }).addEventListener("click", () => last ? this.close() : this.practice(queue, index + 1));
       answer.setAttribute("tabindex", "-1");

@@ -358,6 +358,39 @@
   line-height: 1.6;
 }
 
+.ocop-bank-markdown > * {
+  margin-block: 0;
+}
+
+.ocop-bank-markdown > * + * {
+  margin-top: 0.6em;
+}
+
+.ocop-bank-markdown :is(h3, h4) {
+  font-size: 1.05em;
+  font-weight: var(--font-semibold);
+  line-height: 1.4;
+}
+
+.ocop-bank-markdown :is(ul, ol) {
+  padding-inline-start: 1.4em;
+}
+
+.ocop-bank-markdown li + li {
+  margin-top: 0.35em;
+}
+
+.ocop-bank code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ocop-bank-markdown pre {
+  padding: 0.6em;
+  background: var(--background-primary);
+  border-radius: 4px;
+}
+
 .ocop-bank :focus-visible,
 .ocop-bank-actions button:focus-visible,
 .ocop-bank-entry:focus-visible {
