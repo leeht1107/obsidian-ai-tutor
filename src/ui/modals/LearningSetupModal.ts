@@ -84,6 +84,7 @@ export interface QuizSetupResult {
 
 export interface SocraticSetupResult {
   mode: 'socratic';
+  guidedPath?: boolean;
   prompt: string;
   displayContent: string;
   sourceInstruction: string;
@@ -114,6 +115,7 @@ export class LearningSetupModal extends Modal {
   private difficulty: QuizDifficulty = '중';
   private questionStyle: QuizQuestionStyle = 'material';
   private focusText: string;
+  private recommendPath = true;
   private useFullVault = false;
   /** Notes found empty at Start; they count as no evidence. */
   private emptyNotePaths = new Set<string>();
@@ -194,12 +196,15 @@ export class LearningSetupModal extends Modal {
       });
     }
 
-    const introEl = this.contentEl.createDiv({ cls: 'ocop-learning-setup-intro' });
-    introEl.createEl('p', {
-      text: this.mode === 'quiz'
-        ? '자료를 바탕으로 확인하고, 배운 개념을 새 상황에 적용해 봅니다.'
-        : '질문과 대화로 자료 속 개념을 이해합니다. 선수과목 기초나 자료 설명이 부족한 부분은 쉬운 예시로 보충해요.',
-    });
+    const freshDialogue = this.mode === 'socratic' && !this.isRecordsSource();
+    if (!freshDialogue) {
+      const introEl = this.contentEl.createDiv({ cls: 'ocop-learning-setup-intro' });
+      introEl.createEl('p', {
+        text: this.mode === 'quiz'
+          ? '자료를 바탕으로 확인하고, 배운 개념을 새 상황에 적용해 봅니다.'
+          : '질문과 대화로 자료 속 개념을 이해합니다. 선수과목 기초나 자료 설명이 부족한 부분은 쉬운 예시로 보충해요.',
+      });
+    }
 
     const allNotes = this.app.vault.getMarkdownFiles().map((file) => file.path).sort();
     const subjectRoot = getSubjectRoot(this.activeFilePath);
@@ -227,7 +232,7 @@ export class LearningSetupModal extends Modal {
       ? this.contentEl.createDiv({ cls: 'ocop-learning-context' })
       : this.contentEl;
     if (this.mode === 'socratic') this.renderContextIntro(contextEl);
-    const showMaterials = this.mode === 'quiz' || !this.isRecordsSource();
+    const showMaterials = this.mode === 'quiz' || freshDialogue;
 
     let summaryEl: HTMLElement | null = null;
     const updateSummary = () => summaryEl?.setText(this.summaryText());
@@ -308,7 +313,9 @@ export class LearningSetupModal extends Modal {
     if (showMaterials) {
       new Setting(contextEl)
         .setName('학습 자료')
-        .setDesc('사실과 개념의 근거가 되는 노트를 고릅니다. 준비 방법을 적은 노트(Brief·개요 등)를 함께 고르면 그 지시에 맞춰 진행합니다.')
+        .setDesc(freshDialogue
+          ? '노트에 적힌 학습 목표와 순서를 우선해요.'
+          : '사실과 개념의 근거가 되는 노트를 고릅니다. 준비 방법을 적은 노트(Brief·개요 등)를 함께 고르면 그 지시에 맞춰 진행합니다.')
         .addDropdown((dropdown) => {
           if (this.activeFilePath) {
             dropdown.addOption('current-note', '현재 노트');
@@ -325,9 +332,8 @@ export class LearningSetupModal extends Modal {
 
     if (this.mode === 'quiz') {
       this.renderQuizSettings();
-    } else {
-      if (!showMaterials) this.renderRecordSection(contextEl);
-      // The generic note sits below the selectors so it never separates materials from records.
+    } else if (!showMaterials) {
+      this.renderRecordSection(contextEl);
       const supportEl = this.contentEl.createDiv({ cls: 'ocop-learning-prerequisite-note' });
       supportEl.createEl('strong', { text: '막히는 개념은 예시로 풀어봐요' });
       supportEl.createEl('p', {
@@ -335,17 +341,30 @@ export class LearningSetupModal extends Modal {
       });
     }
 
+    let pathBox: HTMLElement | undefined;
     new Setting(this.contentEl)
       .setName('집중할 주제 (선택)')
-      .setDesc('예: 정규화, 조건부확률, 신뢰구간')
+      .setDesc(freshDialogue ? '비워 두면 공부 순서를 추천받을 수 있어요.' : '예: 정규화, 조건부확률, 신뢰구간')
       .addText((text) => {
         text
-          .setPlaceholder('비우면 선택한 범위 전체에서 시작합니다')
+          .setPlaceholder(freshDialogue ? '예: 정밀도와 재현율' : '비우면 선택한 범위 전체에서 시작합니다')
           .setValue(this.focusText)
           .onChange((value) => {
             this.focusText = value.trim();
+            if (pathBox) pathBox.hidden = !!this.focusText;
           });
       });
+
+    if (freshDialogue) {
+      pathBox = this.contentEl.createDiv({ cls: 'ocop-learning-prerequisite-note' });
+      pathBox.hidden = !!this.focusText;
+      new Setting(pathBox)
+        .setName('공부 순서 추천')
+        .setDesc('목표와 순서를 짚고 첫 질문을 드려요. 끄면 자유롭게 대화해요.')
+        .addToggle(toggle => toggle.setValue(this.recommendPath).onChange(value => {
+          this.recommendPath = value;
+        }));
+    }
 
     if (this.mode === 'socratic') {
       summaryEl = this.contentEl.createDiv({ cls: 'ocop-learning-summary', text: this.summaryText() });
@@ -682,6 +701,11 @@ export class LearningSetupModal extends Modal {
   /** What will be sent, shown before anything is dispatched. */
   private renderStartPreview(result: SocraticSetupResult, bodies: LearningRecordBody[], excerpts: SourceExcerpt[]): void {
     this.contentEl.createEl('h3', { text: '이대로 시작할까요?' });
+    if (result.guidedPath) {
+      const path = this.contentEl.createDiv({ cls: 'ocop-learning-setup-intro' });
+      path.createEl('strong', { text: '추천 순서로 시작' });
+      path.createEl('p', { text: '최대 세 단계로 나눠 공부해요. “2단계부터 할게요”처럼 순서를 바꿔도 돼요.' });
+    }
     const materials = this.contentEl.createDiv({ cls: 'ocop-learning-preview' });
     materials.createEl('strong', { text: `학습 자료 ${result.sourcePaths.length}개` });
     if (result.sourcePaths.length > 0) {
@@ -818,10 +842,12 @@ export class LearningSetupModal extends Modal {
     for (const body of recordBodies) recordFingerprints[body.path] = body.fingerprint;
     // A reference-only start must not carry a forged course ground-truth instruction.
     const scopeInstruction = referenceOnly ? REFERENCE_ONLY_INSTRUCTION : sourceInstruction;
+    const guidedPath = this.recommendPath && hasSourceNotes && !focusText && !recordsOnly && !recordContext;
 
     return {
       mode: 'socratic',
-      displayContent: buildSocraticDisplayContent({ displayScope, focusText }),
+      guidedPath,
+      displayContent: buildSocraticDisplayContent({ displayScope, focusText, guidedPath }),
       sourceInstruction: scopeInstruction,
       focusText,
       hasSourceNotes,
@@ -831,7 +857,7 @@ export class LearningSetupModal extends Modal {
       recordPaths: recordBodies.map((body) => body.path),
       recordFingerprints,
       referenceOnly,
-      prompt: buildSocraticPrompt({ scopeInstruction, focusText, supportLevel: 1, recordContext, referenceOnly }),
+      prompt: buildSocraticPrompt({ scopeInstruction, focusText, guidedPath, supportLevel: 1, recordContext, referenceOnly }),
     };
   }
 

@@ -362,6 +362,31 @@ describe('saved-record start', () => {
   };
   const send = (h: Harness, result: object) => (h.controller as any).sendLearningSetupResult(result, { editorContextOverride: { notePath: 'x', mode: 'selection', selectedText: 'S' } });
 
+  it('keeps a suggested path through a stuck reply but does not advance it in the summary', async () => {
+    const h = harness();
+    const path = '마케팅/고객 이탈.md';
+    const lesson = '고객 이탈 예측과 연락 대상 선정';
+    h.files.set(path, lesson);
+    h.deps.plugin.app.vault.getMarkdownFiles = () => [h.deps.plugin.app.vault.getAbstractFileByPath(path) as TFile];
+    const modal = new LearningSetupModal(h.deps.plugin.app, path, 'socratic', '', (h.controller as any).recordSource());
+    const setup = (modal as any).buildResult();
+    h.replies.push('**추천 순서**\n1. 두 집단 구별하기\n2. 연락 대상 고르기\n어떤 고객이 명단에 있나요?',
+      '실제 해지 고객부터 살펴볼까요?', '##SOCRATIC_SUMMARY##\n### 발견의 여정 요약\n두 집단을 구별했어요.');
+    await send(h, { ...setup, sourceFingerprints: { [path]: sha256(lesson) } });
+    expect(h.prompts).toHaveLength(1);
+    expect(h.prompts[0]).toContain('추천 순서');
+    expect(h.state.socraticSession?.guidedPath).toBe(true);
+    await h.controller.sendMessage({ content: '모르겠어요' });
+    expect(h.prompts[1]).toContain('Current mode: rescue');
+    expect(h.prompts[1]).toContain('Stay on the current step');
+    expect(h.prompts[1]).toContain(path);
+    h.state.socraticSession = { ...h.state.socraticSession!, isSummaryPhase: true };
+    await h.controller.sendMessage({ content: '명단과 실제 해지 고객은 달라요.' });
+    expect(h.prompts[2]).not.toContain('Stay on the current step');
+    expect(h.prompts[2]).toContain('Do NOT ask any more questions');
+    expect(h.state.socraticSession).toBeNull();
+  });
+
   it('opens a fresh conversation and provider session and sends neither the open note nor the editor selection', async () => {
     const h = harness();
     h.replies.push('요약과 질문 하나');

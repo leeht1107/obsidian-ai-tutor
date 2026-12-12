@@ -15329,15 +15329,30 @@ function getFolderNotePaths(notePaths, selectedFolders) {
 
 // src/core/learning/socratic.ts
 function buildSocraticDisplayContent(input) {
-  return ["/socratic", input.displayScope, input.focusText || "\uC804\uCCB4 \uBC94\uC704"].filter(Boolean).join(" \xB7 ");
+  return ["/socratic", input.displayScope, input.focusText || (input.guidedPath ? "\uCD94\uCC9C \uC21C\uC11C" : "\uC804\uCCB4 \uBC94\uC704")].filter(Boolean).join(" \xB7 ");
+}
+function socraticOpening(input) {
+  if (input.recordContext) {
+    return "START: Open with one short warm sentence, then follow FIRST RESPONSE under SAVED LEARNING RECORDS: a brief evidence-based synthesis of the selected records and exactly ONE Socratic question. Do not ask what the student wants to explore first.";
+  }
+  if (input.focusText) {
+    return [
+      `START: Begin with a warm, brief greeting and say you will work on ${input.focusText} using the selected material.`,
+      `Invite the student to name the exact point they find unclear or ask their question directly about ${input.focusText}. Do not assume the difficulty is a missing prerequisite or start with a diagnostic quiz.`,
+      "If the student asks a concept question directly, answer it first using the flexible teaching guidance above. Keep the first response concise. For a direct question with multiple parts, briefly give the gist of each part, then unpack one at a time; do not stack full examples, definitions, and derivations for every part in one answer. Carry forward any unfinished explanation without making the learner repeat it."
+    ].join(" ");
+  }
+  if (input.guidedPath && !input.referenceOnly) {
+    return [
+      "START: The learner needs a starting point. Use only the selected course material and honor any study order it specifies. If there is no readable lesson content, say what is missing and ask for the material instead of inventing a path.",
+      "Under **\uC624\uB298\uC758 \uBAA9\uD45C**, name one concrete thing the learner will be able to do. Under **\uCD94\uCC9C \uC21C\uC11C**, give a short numbered list of up to three actions tied to specific concepts in the notes, from the simplest useful distinction to applying it. One step is enough for a small topic.",
+      "Begin step 1 now. Under **\uCCAB \uC9C8\uBB38**, give a concrete situation grounded in the notes and exactly one easy, answerable question. Give enough context to try without revealing the answer in the goal, steps or question. Do not ask the learner to choose a topic first."
+    ].join("\n");
+  }
+  return 'START: Begin with a warm, brief greeting (e.g. "\uC548\uB155\uD558\uC138\uC694! \uBC18\uAC00\uC6CC\uC694 \u{1F60A}"). Then ask the student which part of the material they want to explore or what they find curious/confusing. Keep it to 2-3 sentences max.';
 }
 function buildSocraticPrompt(input) {
   var _a;
-  const startInstruction = input.recordContext ? "START: Open with one short warm sentence, then follow FIRST RESPONSE under SAVED LEARNING RECORDS: a brief evidence-based synthesis of the selected records and exactly ONE Socratic question. Do not ask what the student wants to explore first." : input.focusText ? [
-    `START: Begin with a warm, brief greeting and say you will work on ${input.focusText} using the selected material.`,
-    `Invite the student to name the exact point they find unclear or ask their question directly about ${input.focusText}. Do not assume the difficulty is a missing prerequisite or start with a diagnostic quiz.`,
-    "If the student asks a concept question directly, answer it first using the flexible teaching guidance above. Keep the first response concise. For a direct question with multiple parts, briefly give the gist of each part, then unpack one at a time; do not stack full examples, definitions, and derivations for every part in one answer. Carry forward any unfinished explanation without making the learner repeat it."
-  ].join(" ") : 'START: Begin with a warm, brief greeting (e.g. "\uC548\uB155\uD558\uC138\uC694! \uBC18\uAC00\uC6CC\uC694 \u{1F60A}"). Then ask the student which part of the material they want to explore or what they find curious/confusing. Keep it to 2-3 sentences max.';
   return [
     ...getSocraticPersonaInstructions(),
     getSocraticModeInstruction(input.supportLevel),
@@ -15358,7 +15373,7 @@ function buildSocraticPrompt(input) {
     "  ### \uBC1C\uACAC\uC758 \uC5EC\uC815 \uC694\uC57D",
     "  In Korean: summarize the key insights the student arrived at THEMSELVES \u2014 quote their own words where possible. Include at most one reflection point under \u201C\uB354 \uD0D0\uAD6C\uD574\uBCFC \uC810\u201D; phrase it as a statement, not a question, and close the session without inviting another reply.",
     "All output must be in Korean.",
-    startInstruction
+    socraticOpening(input)
   ].filter(Boolean).join("\n");
 }
 function buildSocraticContinuationPrompt(input) {
@@ -15368,6 +15383,7 @@ function buildSocraticContinuationPrompt(input) {
     getSocraticModeInstruction(options.supportLevel),
     options.sourceInstruction ? `SOURCE MATERIAL: ${options.sourceInstruction}` : "",
     options.focusText ? `Focus the dialogue on this topic: ${options.focusText}.` : "",
+    options.guidedPath && !options.isSummaryPhase ? "Follow the suggested steps already in this conversation. Stay on the current step when the learner is stuck and offer a simpler example. Move on when their reasoning supports it or they ask to switch. Honor explicit step requests and direct questions. Do not treat a bare number as a jump when it could answer the current question. Mention the step briefly on a change, without repeating the list or claiming mastery. Close with the usual synthesis when done." : "",
     "Do not run a twenty-questions game. If the learner asks about a prerequisite or a concept the notes explain insufficiently, use the flexible teaching guidance above and connect it back to the notes."
   ].filter(Boolean).join("\n");
   if (options.isSummaryPhase) {
@@ -15721,6 +15737,7 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
     this.questionCount = "5";
     this.difficulty = "\uC911";
     this.questionStyle = "material";
+    this.recommendPath = true;
     this.useFullVault = false;
     /** Notes found empty at Start; they count as no evidence. */
     this.emptyNotePaths = /* @__PURE__ */ new Set();
@@ -15785,10 +15802,13 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
         void new QuestionBankPanel(this.app, panel, this.questionBankFolder, () => this.finish(null)).load();
       });
     }
-    const introEl = this.contentEl.createDiv({ cls: "ocop-learning-setup-intro" });
-    introEl.createEl("p", {
-      text: this.mode === "quiz" ? "\uC790\uB8CC\uB97C \uBC14\uD0D5\uC73C\uB85C \uD655\uC778\uD558\uACE0, \uBC30\uC6B4 \uAC1C\uB150\uC744 \uC0C8 \uC0C1\uD669\uC5D0 \uC801\uC6A9\uD574 \uBD05\uB2C8\uB2E4." : "\uC9C8\uBB38\uACFC \uB300\uD654\uB85C \uC790\uB8CC \uC18D \uAC1C\uB150\uC744 \uC774\uD574\uD569\uB2C8\uB2E4. \uC120\uC218\uACFC\uBAA9 \uAE30\uCD08\uB098 \uC790\uB8CC \uC124\uBA85\uC774 \uBD80\uC871\uD55C \uBD80\uBD84\uC740 \uC26C\uC6B4 \uC608\uC2DC\uB85C \uBCF4\uCDA9\uD574\uC694."
-    });
+    const freshDialogue = this.mode === "socratic" && !this.isRecordsSource();
+    if (!freshDialogue) {
+      const introEl = this.contentEl.createDiv({ cls: "ocop-learning-setup-intro" });
+      introEl.createEl("p", {
+        text: this.mode === "quiz" ? "\uC790\uB8CC\uB97C \uBC14\uD0D5\uC73C\uB85C \uD655\uC778\uD558\uACE0, \uBC30\uC6B4 \uAC1C\uB150\uC744 \uC0C8 \uC0C1\uD669\uC5D0 \uC801\uC6A9\uD574 \uBD05\uB2C8\uB2E4." : "\uC9C8\uBB38\uACFC \uB300\uD654\uB85C \uC790\uB8CC \uC18D \uAC1C\uB150\uC744 \uC774\uD574\uD569\uB2C8\uB2E4. \uC120\uC218\uACFC\uBAA9 \uAE30\uCD08\uB098 \uC790\uB8CC \uC124\uBA85\uC774 \uBD80\uC871\uD55C \uBD80\uBD84\uC740 \uC26C\uC6B4 \uC608\uC2DC\uB85C \uBCF4\uCDA9\uD574\uC694."
+      });
+    }
     const allNotes = this.app.vault.getMarkdownFiles().map((file) => file.path).sort();
     const subjectRoot = getSubjectRoot(this.activeFilePath);
     const scopedNotes = subjectRoot ? allNotes.filter((notePath) => notePath === subjectRoot || notePath.startsWith(`${subjectRoot}/`)) : allNotes;
@@ -15805,7 +15825,7 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
     }
     const contextEl = this.mode === "socratic" ? this.contentEl.createDiv({ cls: "ocop-learning-context" }) : this.contentEl;
     if (this.mode === "socratic") this.renderContextIntro(contextEl);
-    const showMaterials = this.mode === "quiz" || !this.isRecordsSource();
+    const showMaterials = this.mode === "quiz" || freshDialogue;
     let summaryEl = null;
     const updateSummary = () => summaryEl == null ? void 0 : summaryEl.setText(this.summaryText());
     const detailsEl = contextEl.createDiv();
@@ -15876,7 +15896,7 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
       updateSummary();
     };
     if (showMaterials) {
-      new import_obsidian14.Setting(contextEl).setName("\uD559\uC2B5 \uC790\uB8CC").setDesc("\uC0AC\uC2E4\uACFC \uAC1C\uB150\uC758 \uADFC\uAC70\uAC00 \uB418\uB294 \uB178\uD2B8\uB97C \uACE0\uB985\uB2C8\uB2E4. \uC900\uBE44 \uBC29\uBC95\uC744 \uC801\uC740 \uB178\uD2B8(Brief\xB7\uAC1C\uC694 \uB4F1)\uB97C \uD568\uAED8 \uACE0\uB974\uBA74 \uADF8 \uC9C0\uC2DC\uC5D0 \uB9DE\uCDB0 \uC9C4\uD589\uD569\uB2C8\uB2E4.").addDropdown((dropdown) => {
+      new import_obsidian14.Setting(contextEl).setName("\uD559\uC2B5 \uC790\uB8CC").setDesc(freshDialogue ? "\uB178\uD2B8\uC5D0 \uC801\uD78C \uD559\uC2B5 \uBAA9\uD45C\uC640 \uC21C\uC11C\uB97C \uC6B0\uC120\uD574\uC694." : "\uC0AC\uC2E4\uACFC \uAC1C\uB150\uC758 \uADFC\uAC70\uAC00 \uB418\uB294 \uB178\uD2B8\uB97C \uACE0\uB985\uB2C8\uB2E4. \uC900\uBE44 \uBC29\uBC95\uC744 \uC801\uC740 \uB178\uD2B8(Brief\xB7\uAC1C\uC694 \uB4F1)\uB97C \uD568\uAED8 \uACE0\uB974\uBA74 \uADF8 \uC9C0\uC2DC\uC5D0 \uB9DE\uCDB0 \uC9C4\uD589\uD569\uB2C8\uB2E4.").addDropdown((dropdown) => {
         if (this.activeFilePath) {
           dropdown.addOption("current-note", "\uD604\uC7AC \uB178\uD2B8");
         }
@@ -15891,19 +15911,28 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
     }
     if (this.mode === "quiz") {
       this.renderQuizSettings();
-    } else {
-      if (!showMaterials) this.renderRecordSection(contextEl);
+    } else if (!showMaterials) {
+      this.renderRecordSection(contextEl);
       const supportEl = this.contentEl.createDiv({ cls: "ocop-learning-prerequisite-note" });
       supportEl.createEl("strong", { text: "\uB9C9\uD788\uB294 \uAC1C\uB150\uC740 \uC608\uC2DC\uB85C \uD480\uC5B4\uBD10\uC694" });
       supportEl.createEl("p", {
         text: "\uC120\uC218 \uC9C0\uC2DD\uC774 \uBE44\uC5B4 \uC788\uAC70\uB098 \uC790\uB8CC\uC758 \uC124\uBA85\uC774 \uBD80\uC871\uD558\uBA74, \uC774\uD574\uC5D0 \uD544\uC694\uD55C \uB9CC\uD07C \uC26C\uC6B4 \uC608\uC2DC\uB85C \uC124\uBA85\uD55C \uB4A4 \uD559\uC2B5 \uC8FC\uC81C\uC640 \uC5F0\uACB0\uD569\uB2C8\uB2E4."
       });
     }
-    new import_obsidian14.Setting(this.contentEl).setName("\uC9D1\uC911\uD560 \uC8FC\uC81C (\uC120\uD0DD)").setDesc("\uC608: \uC815\uADDC\uD654, \uC870\uAC74\uBD80\uD655\uB960, \uC2E0\uB8B0\uAD6C\uAC04").addText((text) => {
-      text.setPlaceholder("\uBE44\uC6B0\uBA74 \uC120\uD0DD\uD55C \uBC94\uC704 \uC804\uCCB4\uC5D0\uC11C \uC2DC\uC791\uD569\uB2C8\uB2E4").setValue(this.focusText).onChange((value) => {
+    let pathBox;
+    new import_obsidian14.Setting(this.contentEl).setName("\uC9D1\uC911\uD560 \uC8FC\uC81C (\uC120\uD0DD)").setDesc(freshDialogue ? "\uBE44\uC6CC \uB450\uBA74 \uACF5\uBD80 \uC21C\uC11C\uB97C \uCD94\uCC9C\uBC1B\uC744 \uC218 \uC788\uC5B4\uC694." : "\uC608: \uC815\uADDC\uD654, \uC870\uAC74\uBD80\uD655\uB960, \uC2E0\uB8B0\uAD6C\uAC04").addText((text) => {
+      text.setPlaceholder(freshDialogue ? "\uC608: \uC815\uBC00\uB3C4\uC640 \uC7AC\uD604\uC728" : "\uBE44\uC6B0\uBA74 \uC120\uD0DD\uD55C \uBC94\uC704 \uC804\uCCB4\uC5D0\uC11C \uC2DC\uC791\uD569\uB2C8\uB2E4").setValue(this.focusText).onChange((value) => {
         this.focusText = value.trim();
+        if (pathBox) pathBox.hidden = !!this.focusText;
       });
     });
+    if (freshDialogue) {
+      pathBox = this.contentEl.createDiv({ cls: "ocop-learning-prerequisite-note" });
+      pathBox.hidden = !!this.focusText;
+      new import_obsidian14.Setting(pathBox).setName("\uACF5\uBD80 \uC21C\uC11C \uCD94\uCC9C").setDesc("\uBAA9\uD45C\uC640 \uC21C\uC11C\uB97C \uC9DA\uACE0 \uCCAB \uC9C8\uBB38\uC744 \uB4DC\uB824\uC694. \uB044\uBA74 \uC790\uC720\uB86D\uAC8C \uB300\uD654\uD574\uC694.").addToggle((toggle) => toggle.setValue(this.recommendPath).onChange((value) => {
+        this.recommendPath = value;
+      }));
+    }
     if (this.mode === "socratic") {
       summaryEl = this.contentEl.createDiv({ cls: "ocop-learning-summary", text: this.summaryText() });
     }
@@ -16204,6 +16233,11 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
   /** What will be sent, shown before anything is dispatched. */
   renderStartPreview(result, bodies, excerpts) {
     this.contentEl.createEl("h3", { text: "\uC774\uB300\uB85C \uC2DC\uC791\uD560\uAE4C\uC694?" });
+    if (result.guidedPath) {
+      const path21 = this.contentEl.createDiv({ cls: "ocop-learning-setup-intro" });
+      path21.createEl("strong", { text: "\uCD94\uCC9C \uC21C\uC11C\uB85C \uC2DC\uC791" });
+      path21.createEl("p", { text: "\uCD5C\uB300 \uC138 \uB2E8\uACC4\uB85C \uB098\uB220 \uACF5\uBD80\uD574\uC694. \u201C2\uB2E8\uACC4\uBD80\uD130 \uD560\uAC8C\uC694\u201D\uCC98\uB7FC \uC21C\uC11C\uB97C \uBC14\uAFD4\uB3C4 \uB3FC\uC694." });
+    }
     const materials = this.contentEl.createDiv({ cls: "ocop-learning-preview" });
     materials.createEl("strong", { text: `\uD559\uC2B5 \uC790\uB8CC ${result.sourcePaths.length}\uAC1C` });
     if (result.sourcePaths.length > 0) {
@@ -16322,9 +16356,11 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
     const recordFingerprints = {};
     for (const body of recordBodies) recordFingerprints[body.path] = body.fingerprint;
     const scopeInstruction = referenceOnly ? REFERENCE_ONLY_INSTRUCTION : sourceInstruction;
+    const guidedPath = this.recommendPath && hasSourceNotes && !focusText && !recordsOnly && !recordContext;
     return {
       mode: "socratic",
-      displayContent: buildSocraticDisplayContent({ displayScope, focusText }),
+      guidedPath,
+      displayContent: buildSocraticDisplayContent({ displayScope, focusText, guidedPath }),
       sourceInstruction: scopeInstruction,
       focusText,
       hasSourceNotes,
@@ -16334,7 +16370,7 @@ var LearningSetupModal = class extends import_obsidian14.Modal {
       recordPaths: recordBodies.map((body) => body.path),
       recordFingerprints,
       referenceOnly,
-      prompt: buildSocraticPrompt({ scopeInstruction, focusText, supportLevel: 1, recordContext, referenceOnly })
+      prompt: buildSocraticPrompt({ scopeInstruction, focusText, guidedPath, supportLevel: 1, recordContext, referenceOnly })
     };
   }
   excludeBank(paths) {
@@ -20075,7 +20111,8 @@ var InputController = class {
         sourceInstruction: result.sourceInstruction,
         sourcePaths: result.sourcePaths,
         sourceFingerprints: result.sourceFingerprints,
-        recordEntry: result.entry
+        recordEntry: result.entry,
+        guidedPath: result.guidedPath
       }
     });
   }
@@ -20208,6 +20245,7 @@ var InputController = class {
         sourcePaths: socraticSessionInit.sourcePaths,
         sourceFingerprints: socraticSessionInit.sourceFingerprints,
         ...socraticSessionInit.quizReview ? { quizReview: true } : {},
+        ...socraticSessionInit.guidedPath ? { guidedPath: true } : {},
         ...socraticSessionInit.recordEntry ? { recordEntry: socraticSessionInit.recordEntry } : {}
       };
       (_o = (_n = this.deps).showSocraticBanner) == null ? void 0 : _o.call(
@@ -20417,6 +20455,7 @@ ${promptToSend}`;
       pendingSocraticSupportLevel = supportLevel;
       const socraticControl = buildSocraticContinuationPrompt({
         isSummaryPhase: s.isSummaryPhase,
+        guidedPath: s.guidedPath,
         sourceInstruction: s.sourceInstruction,
         focusText: s.focusText,
         supportLevel

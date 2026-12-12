@@ -85,8 +85,10 @@ describe('LearningSetupModal', () => {
     expect(result.prompt).toContain('use general knowledge to explain only what is needed');
   });
 
-  it('keeps topic discovery when no Socratic focus has been selected', () => {
-    const result = (createModal('socratic') as any).buildResult();
+  it('keeps open topic discovery when the learner turns off the suggested path', () => {
+    const modal = createModal('socratic');
+    (modal as any).recommendPath = false;
+    const result = (modal as any).buildResult();
 
     expect(result.prompt).toContain('ask the student which part of the material they want to explore');
     expect(result.prompt).toContain('Continue while dialogue helps the student reach a clear insight');

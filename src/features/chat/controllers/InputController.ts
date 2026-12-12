@@ -145,6 +145,7 @@ interface QuizSessionInit {
 
 interface SocraticSessionInit {
   scopeLabel: string;
+  guidedPath?: boolean;
   focusText?: string;
   sourceInstruction?: string;
   sourcePaths?: string[];
@@ -455,6 +456,7 @@ export class InputController {
         sourcePaths: result.sourcePaths,
         sourceFingerprints: result.sourceFingerprints,
         recordEntry: result.entry,
+        guidedPath: result.guidedPath,
       },
     });
   }
@@ -618,6 +620,7 @@ export class InputController {
         sourcePaths: socraticSessionInit.sourcePaths,
         sourceFingerprints: socraticSessionInit.sourceFingerprints,
         ...(socraticSessionInit.quizReview ? { quizReview: true } : {}),
+        ...(socraticSessionInit.guidedPath ? { guidedPath: true } : {}),
         ...(socraticSessionInit.recordEntry ? { recordEntry: socraticSessionInit.recordEntry } : {}),
       };
       this.deps.showSocraticBanner?.(
@@ -884,6 +887,7 @@ ${promptToSend}`;
       pendingSocraticSupportLevel = supportLevel;
       const socraticControl = buildSocraticContinuationPrompt({
         isSummaryPhase: s.isSummaryPhase,
+        guidedPath: s.guidedPath,
         sourceInstruction: s.sourceInstruction,
         focusText: s.focusText,
         supportLevel,

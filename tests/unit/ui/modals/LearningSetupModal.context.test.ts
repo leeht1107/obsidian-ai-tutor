@@ -301,6 +301,64 @@ describe('records source sends only the chosen records', () => {
   });
 });
 
+describe('finding a starting point in course notes', () => {
+  it('offers a first task without requiring a topic, using only the confirmed note', async () => {
+    const { modal, root, notes } = await build();
+    const lesson = '고객 이탈 예측\n위험 명단 40명, 실제 해지 16명, 두 집단 모두에 속한 고객 8명';
+    notes['통계/주차1.md'] = lesson;
+    const finish = jest.spyOn(modal as any, 'finish').mockImplementation(() => undefined);
+    expect(root.fullText).toContain('공부 순서 추천');
+    root.all().find(el => el.text === '대화 시작')!.fire('click');
+    await flush();
+    expect(root.fullText).toContain('추천 순서로 시작');
+    expect(root.fullText).toContain(lesson);
+    expect(finish).not.toHaveBeenCalled();
+    root.all().find(el => el.text === '시작')!.fire('click');
+    const result = finish.mock.calls[0][0] as any;
+    expect(result).toMatchObject({
+      guidedPath: true, entry: 'new', recordPaths: [], sourcePaths: ['통계/주차1.md'],
+      sourceFingerprints: { '통계/주차1.md': sha256(lesson) },
+    });
+    expect(result.displayContent).toContain('추천 순서');
+    expect(result.prompt).toContain('@통계/주차1.md');
+    expect(result.prompt).toContain('오늘의 목표');
+    expect(result.prompt).toContain('추천 순서');
+    expect(result.prompt).toContain('exactly one');
+    expect(result.prompt).not.toContain('which part of the material they want to explore');
+  });
+
+  it('honors an opt-out across Back and restores the original open question', async () => {
+    const { modal, root } = await build();
+    setting('공부 순서 추천').onToggle!(false);
+    await (modal as any).start();
+    expect(root.fullText).not.toContain('추천 순서로 시작');
+    root.all().find(el => el.text === '뒤로')!.fire('click');
+    await (modal as any).start();
+    const result = (modal as any).pendingStart.result;
+    expect(result.prompt).toContain('which part of the material they want to explore');
+    expect(result.displayContent).not.toContain('추천 순서');
+  });
+
+  it('defers to a typed focus and stays out of records and quizzes', async () => {
+    const { modal, root } = await build();
+    const topic = setting('집중할 주제 (선택)');
+    topic.onText!('정밀도');
+    expect((modal as any).buildResult().prompt).toContain('ask their question directly about 정밀도');
+    expect((modal as any).buildResult().prompt).not.toContain('추천 순서');
+    topic.onText!('   ');
+    expect((modal as any).buildResult().guidedPath).toBe(true);
+    toRecords(root);
+    expect(root.fullText).not.toContain('공부 순서 추천');
+    checkRecord(root, 'rec-a', true);
+    await (modal as any).start();
+    expect((modal as any).pendingStart.result.prompt).not.toContain('추천 순서');
+    root.all().find(el => el.text === '뒤로')!.fire('click');
+    root.all().find(el => el.text === '퀴즈')!.fire('click');
+    expect(root.fullText).not.toContain('공부 순서 추천');
+    expect((modal as any).buildResult().mode).toBe('quiz');
+  });
+});
+
 describe('what the student sees before Start', () => {
   it('explains each source in plain words and shows no simultaneous materials+records count', async () => {
     const { root } = await build();
@@ -345,9 +403,11 @@ describe('what the student sees before Start', () => {
     expect(summaryText(root)).toContain('학습 자료 2개');
   });
 
-  it('keeps the generic prerequisite note below the source region', async () => {
+  it('keeps the prerequisite note below the source region in record review', async () => {
     const { root } = await build();
+    toRecords(root);
     const region = root.all().find((el) => el.classes.has('ocop-learning-context'))!;
+    expect(root.fullText).toContain('막히는 개념은 예시로 풀어봐요');
     expect(region.all().some((el) => el.classes.has('ocop-learning-prerequisite-note'))).toBe(false);
     expect(root.children.findIndex((el) => el.classes.has('ocop-learning-prerequisite-note'))).toBeGreaterThan(root.children.indexOf(region));
   });
