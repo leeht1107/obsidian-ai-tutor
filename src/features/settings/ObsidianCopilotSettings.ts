@@ -862,6 +862,9 @@ export class ObsidianCopilotSettingTab extends PluginSettingTab {
             new UnsafeAgyAgentConsentModal(this.app, resolve).open();
           });
           this.plugin.settings.allowUnsafeAgyAgent = accepted;
+          // A chat in another window may have granted Agy Agent while this dialog was
+          // open; a cancel revokes that grant the same way switching the setting off does.
+          if (!accepted && this.plugin.settings.selectedProvider === 'agy') this.plugin.resetPermissionAuthority();
           toggle.setValue(accepted);
           await this.plugin.saveSettings();
         }));
