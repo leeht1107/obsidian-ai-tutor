@@ -598,12 +598,7 @@ export class CopilotBridgeService {
   }
 
   private getCustomEnv(copilotPath: string): NodeJS.ProcessEnv {
-    const customEnv = parseEnvironmentVariables(this.plugin.getActiveEnvironmentVariables());
-    const env: NodeJS.ProcessEnv = {
-      ...process.env,
-      ...customEnv,
-      PATH: getEnhancedPath(customEnv.PATH, copilotPath),
-    };
+    const env = this.getNativeProviderEnv(copilotPath);
 
     if (this.plugin.settings.githubToken) {
       env.COPILOT_GITHUB_TOKEN = this.plugin.settings.githubToken;
@@ -612,6 +607,14 @@ export class CopilotBridgeService {
     }
 
     return env;
+  }
+
+  /** Show a permission notice once per provider and text for this service's lifetime. */
+  private noticeOnce(provider: string, notice: string): void {
+    const noticeKey = `${provider}:${notice}`;
+    if (this.shownPermissionNotices.has(noticeKey)) return;
+    this.shownPermissionNotices.add(noticeKey);
+    this.onPermissionNotice?.(notice);
   }
 
   /** Build the environment shared by native chat and model discovery. */
@@ -838,11 +841,7 @@ export class CopilotBridgeService {
     const enableWebSearch = queryOptions?.enableWebSearch ?? this.plugin.settings.enableWebSearch;
     if (!enableWebSearch && permissionMode === 'agent' && !capabilities.denyTool) {
       const notice = '이 Copilot CLI는 Agent 모드에서 Web 검색을 차단할 수 없습니다. CLI를 업데이트하기 전까지 Web 검색이 사용될 수 있습니다.';
-      const noticeKey = `copilot:${notice}`;
-      if (!this.shownPermissionNotices.has(noticeKey)) {
-        this.shownPermissionNotices.add(noticeKey);
-        this.onPermissionNotice?.(notice);
-      }
+      this.noticeOnce('copilot', notice);
     }
     const copilotSessionCanContinue = capabilities.sessionId
       || (capabilities.resume && this.sessionConfirmedByCli);
@@ -1046,11 +1045,7 @@ export class CopilotBridgeService {
     const enableWebSearch = requestedWebSearch;
     if (provider === 'agy' && !requestedWebSearch) {
       const notice = 'Agy는 Web 검색을 기술적으로 차단할 수 없습니다. 이 요청에서는 검색하지 않도록 안내하지만 실제 사용을 막을 수는 없습니다.';
-      const noticeKey = `${provider}:${notice}`;
-      if (!this.shownPermissionNotices.has(noticeKey)) {
-        this.shownPermissionNotices.add(noticeKey);
-        this.onPermissionNotice?.(notice);
-      }
+      this.noticeOnce(provider, notice);
     }
     const cliPath = resolveProviderCliPath(this.plugin.settings, provider);
     if (!cliPath) {
@@ -1092,11 +1087,7 @@ export class CopilotBridgeService {
         ? `${provider}는 읽기 전용으로 제한할 수 없습니다. 파일을 고칠 수 있는 상태로 실행합니다.`
         : '';
     if (notice) {
-      const noticeKey = `${provider}:${notice}`;
-      if (!this.shownPermissionNotices.has(noticeKey)) {
-        this.shownPermissionNotices.add(noticeKey);
-        this.onPermissionNotice?.(notice);
-      }
+      this.noticeOnce(provider, notice);
     }
     const native = buildNativeProviderCommand(
       provider,
@@ -1586,34 +1577,12 @@ export class CopilotBridgeService {
     }
   }
 
-  /**
-   * Tool names arrive as the CLI emits them. A CLI's own MCP tools already use the
-   * `mcp__server__tool` shape the renderer detects; nothing is rewritten here.
-   */
-  private normalizeMcpToolName(toolName: string): string {
-    return toolName;
-  }
-
   private translateCopilotEvent(event: CopilotJsonEvent): StreamChunk[] {
     const chunks = translateCopilotJsonEvent(event, (sessionId) => {
       this.sessionId = sessionId;
       this.sessionConfirmedByCli = true;
     });
 
-    // Normalize MCP tool names: "context7-resolve-library-id" → "mcp__context7__resolve-library-id"
-    // This enables icon/badge detection and visual differentiation from Skill tools.
-    for (const chunk of chunks) {
-      if (chunk.type === 'tool_use' && !chunk.name.startsWith('mcp__')) {
-        chunk.name = this.normalizeMcpToolName(chunk.name);
-      } else if (chunk.type === 'tool_result' && chunk.toolName && !chunk.toolName.startsWith('mcp__')) {
-        chunk.toolName = this.normalizeMcpToolName(chunk.toolName);
-      }
-    }
-
-    if (chunks.some((c) => c.type === 'tool_use' || c.type === 'tool_result')) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      console.log('[OC] Tool event:', event.type, chunks.map((c) => `${c.type}:${(c as any).name ?? (c as any).id ?? ''}`));
-    }
     return chunks;
   }
 
